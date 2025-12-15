@@ -1,0 +1,140 @@
+package com.example.myapp.media.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.myapp.media.service.MediaPlayerService
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+/**
+ * 媒体播放ViewModel
+ * 管理媒体播放状态和业务逻辑，连接媒体播放服务和UI层
+ */
+class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) : ViewModel() {
+    // 播放状态
+    private val _isPlaying = MutableStateFlow(false)
+    val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
+    
+    // 播放位置
+    private val _currentPosition = MutableStateFlow(0L)
+    val currentPosition: StateFlow<Long> = _currentPosition.asStateFlow()
+    
+    // 媒体时长
+    private val _duration = MutableStateFlow(0L)
+    val duration: StateFlow<Long> = _duration.asStateFlow()
+    
+    // 播放速度
+    private val _playbackSpeed = MutableStateFlow(1.0f)
+    val playbackSpeed: StateFlow<Float> = _playbackSpeed.asStateFlow()
+    
+    // 当前播放的媒体URI
+    private val _currentMediaUri = MutableStateFlow<String?>(null)
+    val currentMediaUri: StateFlow<String?> = _currentMediaUri.asStateFlow()
+    
+    /**
+     * 初始化播放器
+     */
+    fun initializePlayer() {
+        mediaPlayerService.initializePlayer()
+        // 监听播放状态变化
+        observePlaybackState()
+    }
+    
+    /**
+     * 释放播放器
+     */
+    fun releasePlayer() {
+        mediaPlayerService.releasePlayer()
+    }
+    
+    /**
+     * 播放媒体
+     */
+    fun playMedia(uri: String, subtitleUri: String? = null) {
+        val success = mediaPlayerService.setMediaItem(uri, subtitleUri)
+        if (success) {
+            mediaPlayerService.play()
+            _currentMediaUri.value = uri
+        }
+    }
+    
+    /**
+     * 播放媒体片段
+     */
+    fun playMediaSegment(uri: String, startTime: Long, endTime: Long, subtitleUri: String? = null) {
+        val success = mediaPlayerService.setMediaItemWithSegment(uri, startTime, endTime, subtitleUri)
+        if (success) {
+            mediaPlayerService.play()
+            _currentMediaUri.value = uri
+        }
+    }
+    
+    /**
+     * 开始/暂停播放
+     */
+    fun togglePlayPause() {
+        if (_isPlaying.value) {
+            mediaPlayerService.pause()
+        } else {
+            mediaPlayerService.play()
+        }
+    }
+    
+    /**
+     * 停止播放
+     */
+    fun stopPlayback() {
+        mediaPlayerService.stop()
+        _currentMediaUri.value = null
+    }
+    
+    /**
+     * 快进
+     */
+    fun seekForward(millis: Long) {
+        mediaPlayerService.seekForward(millis)
+    }
+    
+    /**
+     * 快退
+     */
+    fun seekBackward(millis: Long) {
+        mediaPlayerService.seekBackward(millis)
+    }
+    
+    /**
+     * 设置音量
+     */
+    fun setVolume(volume: Float) {
+        mediaPlayerService.setVolume(volume)
+    }
+    
+    /**
+     * 设置播放速度
+     */
+    fun setPlaybackSpeed(speed: Float) {
+        mediaPlayerService.setPlaybackSpeed(speed)
+    }
+    
+    /**
+     * 监听播放状态变化
+     */
+    private fun observePlaybackState() {
+        viewModelScope.launch {
+            mediaPlayerService.playbackState.collectLatest {
+                _isPlaying.value = it.isPlaying
+                _currentPosition.value = it.currentPosition
+                _duration.value = it.duration
+                _playbackSpeed.value = it.playbackSpeed
+            }
+        }
+    }
+    
+    override fun onCleared() {
+        super.onCleared()
+        releasePlayer()
+    }
+}

@@ -1,0 +1,11 @@
+.trae
+app/build
+app/src/main/assets
+resources
+resource_map.csv
+resource清单.md
+android_env_config.ps1
+copy_resources.ps1
+copy_sss_resources.py
+create_stage_directories.py
+.gradle

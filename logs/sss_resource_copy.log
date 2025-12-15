@@ -1,0 +1,64 @@
+时间,源文件路径,目标文件路径,状态,错误信息
+2025-12-11 13:09:33.537246,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\001.Five Little Monkeys.mp4,./resources/video\001.Five Little Monkeys.mp4,成功,
+2025-12-11 13:09:33.574400,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\011.Open Shut Them.mp4,./resources/video\011.Open Shut Them.mp4,成功,
+2025-12-11 13:09:33.586893,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\013.Head Shoulders Knees & Toes (Learn It).mp4,./resources/video\013.Head Shoulders Knees & Toes (Learn It).mp4,成功,
+2025-12-11 13:09:33.597407,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\014.Head Shoulders Knees & Toes (Sing It).mp4,./resources/video\014.Head Shoulders Knees & Toes (Sing It).mp4,成功,
+2025-12-11 13:09:33.649866,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\016.Old MacDonald Had A Farm.mp4,./resources/video\016.Old MacDonald Had A Farm.mp4,成功,
+2025-12-11 13:09:33.662882,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\023.One Little Finger.mp4,./resources/video\023.One Little Finger.mp4,成功,
+2025-12-11 13:09:33.685168,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\040.Put On Your Shoes.mp4,./resources/video\040.Put On Your Shoes.mp4,成功,
+2025-12-11 13:09:33.703689,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\047.Skidamarink (Animated Version).mp4,./resources/video\047.Skidamarink (Animated Version).mp4,成功,
+2025-12-11 13:09:33.717247,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\061.Head Shoulders Knees & Toes (Speeding Up).mp4,./resources/video\061.Head Shoulders Knees & Toes (Speeding Up).mp4,成功,
+2025-12-11 13:09:33.746672,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\063.The Bath Song.mp4,./resources/video\063.The Bath Song.mp4,成功,
+2025-12-11 13:09:33.761691,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\065.Hello Hello! Can You Clap Your Hands.mp4,./resources/video\065.Hello Hello! Can You Clap Your Hands.mp4,成功,
+2025-12-11 13:09:33.772213,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\069.Make A Circle.mp4,./resources/video\069.Make A Circle.mp4,成功,
+2025-12-11 13:09:33.787041,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\091.Walking Walking.mp4,./resources/video\091.Walking Walking.mp4,成功,
+2025-12-11 13:09:33.799727,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\154.Follow Me.mp4,./resources/video\154.Follow Me.mp4,成功,
+2025-12-11 13:09:33.829631,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\162.Old MacDonald Had A Farm (2018).mp4,./resources/video\162.Old MacDonald Had A Farm (2018).mp4,成功,
+2025-12-11 13:09:33.844721,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\165.Open Shut Them #2.mp4,./resources/video\165.Open Shut Them #2.mp4,成功,
+2025-12-11 13:09:33.860412,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\189.Open Shut Them.mp4,./resources/video\189.Open Shut Them.mp4,成功,
+2025-12-11 13:09:33.892580,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\192.Skidamarink.mp4,./resources/video\192.Skidamarink.mp4,成功,
+2025-12-11 13:09:33.906252,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\204.Open Shut Them #3.mp4,./resources/video\204.Open Shut Them #3.mp4,成功,
+2025-12-11 13:09:33.922299,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\209.Open Shut Them #4.mp4,./resources/video\209.Open Shut Them #4.mp4,成功,
+2025-12-11 13:09:33.956405,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌视频\213.Hello Hello!.mp4,./resources/video\213.Hello Hello!.mp4,成功,
+2025-12-11 13:09:33.965425,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\001.Five Little Monkeys.mp3,./resources/audio\001.Five Little Monkeys.mp3,成功,
+2025-12-11 13:09:33.972368,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\011.Open Shut Them.mp3,./resources/audio\011.Open Shut Them.mp3,成功,
+2025-12-11 13:09:33.976368,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\013.Head Shoulders Knees & Toes (Learn It).mp3,./resources/audio\013.Head Shoulders Knees & Toes (Learn It).mp3,成功,
+2025-12-11 13:09:33.980370,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\014.Head Shoulders Knees & Toes (Sing It).mp3,./resources/audio\014.Head Shoulders Knees & Toes (Sing It).mp3,成功,
+2025-12-11 13:09:33.987541,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\016.Old MacDonald Had A Farm.mp3,./resources/audio\016.Old MacDonald Had A Farm.mp3,成功,
+2025-12-11 13:09:33.994591,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\023.One Little Finger.mp3,./resources/audio\023.One Little Finger.mp3,成功,
+2025-12-11 13:09:34.002607,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\040.Put On Your Shoes.mp3,./resources/audio\040.Put On Your Shoes.mp3,成功,
+2025-12-11 13:09:34.009200,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\047.Skidamarink (Animated Version).mp3,./resources/audio\047.Skidamarink (Animated Version).mp3,成功,
+2025-12-11 13:09:34.012706,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\061.Head Shoulders Knees & Toes (Speeding Up).mp3,./resources/audio\061.Head Shoulders Knees & Toes (Speeding Up).mp3,成功,
+2025-12-11 13:09:34.018203,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\063.The Bath Song.mp3,./resources/audio\063.The Bath Song.mp3,成功,
+2025-12-11 13:09:34.021706,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\065.Hello Hello! Can You Clap Your Hands.mp3,./resources/audio\065.Hello Hello! Can You Clap Your Hands.mp3,成功,
+2025-12-11 13:09:34.024710,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\069.Make A Circle.mp3,./resources/audio\069.Make A Circle.mp3,成功,
+2025-12-11 13:09:34.029710,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\091.Walking Walking.mp3,./resources/audio\091.Walking Walking.mp3,成功,
+2025-12-11 13:09:34.035724,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\154.Follow Me.mp3,./resources/audio\154.Follow Me.mp3,成功,
+2025-12-11 13:09:34.044233,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\162.Old MacDonald Had A Farm (2018).mp3,./resources/audio\162.Old MacDonald Had A Farm (2018).mp3,成功,
+2025-12-11 13:09:34.051329,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\165.Open Shut Them #2.mp3,./resources/audio\165.Open Shut Them #2.mp3,成功,
+2025-12-11 13:09:34.057249,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\189.Open Shut Them.mp3,./resources/audio\189.Open Shut Them.mp3,成功,
+2025-12-11 13:09:34.061425,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\192.Skidamarink.mp3,./resources/audio\192.Skidamarink.mp3,成功,
+2025-12-11 13:09:34.064930,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\204.Open Shut Them #3.mp3,./resources/audio\204.Open Shut Them #3.mp3,成功,
+2025-12-11 13:09:34.069098,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\209.Open Shut Them #4.mp3,./resources/audio\209.Open Shut Them #4.mp3,成功,
+2025-12-11 13:09:34.074607,F:\learn\宝宝启蒙\super simple songs歌曲\SSS儿歌音频\001.Super Simple Songs 儿歌童谣 MP3\213.Hello Hello!.mp3,./resources/audio\213.Hello Hello!.mp3,成功,
+2025-12-11 13:09:34.074607,F:\learn\宝宝启蒙\super simple songs歌曲\SSS歌本上下册\SSS歌词本上册\001 Five Little Monkeys.jpg,,跳过,不支持的文件类型: .jpg
+2025-12-11 13:09:34.074607,F:\learn\宝宝启蒙\super simple songs歌曲\SSS歌本上下册\SSS歌词本上册\011 Open Shut Them.jpg,,跳过,不支持的文件类型: .jpg
+2025-12-11 13:09:34.074607,F:\learn\宝宝启蒙\super simple songs歌曲\SSS歌本上下册\SSS歌词本上册\013 Head Shoulders Knees & Toes (Learn It).jpg,,跳过,不支持的文件类型: .jpg
+2025-12-11 13:09:34.075605,F:\learn\宝宝启蒙\super simple songs歌曲\SSS歌本上下册\SSS歌词本上册\016 Old MacDonald Had A Farm.jpg,,跳过,不支持的文件类型: .jpg
+2025-12-11 13:09:34.075605,F:\learn\宝宝启蒙\super simple songs歌曲\SSS歌本上下册\SSS歌词本上册\023 One Little Finger.jpg,,跳过,不支持的文件类型: .jpg
+2025-12-11 13:09:34.075605,F:\learn\宝宝启蒙\super simple songs歌曲\SSS歌本上下册\SSS歌词本上册\040 Put On Your Shoes.jpg,,跳过,不支持的文件类型: .jpg
+2025-12-11 13:09:34.075605,F:\learn\宝宝启蒙\super simple songs歌曲\SSS歌本上下册\SSS歌词本上册\048 Skidamarink.jpg,,跳过,不支持的文件类型: .jpg
+2025-12-11 13:09:34.075605,F:\learn\宝宝启蒙\super simple songs歌曲\SSS歌本上下册\SSS歌词本上册\066 Hello Hello! Can You Clap Your Hands.jpg,,跳过,不支持的文件类型: .jpg
+2025-12-11 13:09:34.075605,F:\learn\宝宝启蒙\super simple songs歌曲\SSS歌本上下册\SSS歌词本上册\070 Make A Circle.jpg,,跳过,不支持的文件类型: .jpg
+2025-12-11 13:09:34.076605,F:\learn\宝宝启蒙\super simple songs歌曲\SSS歌本上下册\SSS歌词本上册\088 Walking Walking.jpg,,跳过,不支持的文件类型: .jpg
+2025-12-11 13:09:34.076605,F:\learn\宝宝启蒙\super simple songs歌曲\SSS歌本上下册\SSS歌词本下册\134 Follow Me.jpg,,跳过,不支持的文件类型: .jpg
+2025-12-11 13:09:34.076605,F:\learn\宝宝启蒙\super simple songs歌曲\SSS歌本上下册\SSS歌词本下册\170 Skidamarink.jpg,,跳过,不支持的文件类型: .jpg
+2025-12-11 13:09:34.076605,F:\learn\宝宝启蒙\super simple songs歌曲\SSS歌本上下册\SSS歌词本下册\181.Open Shut Them #3 _ featuring Baby Shark - Super Simple Songs.jpg,,跳过,不支持的文件类型: .jpg
+2025-12-11 13:09:34.076605,F:\learn\宝宝启蒙\super simple songs歌曲\SSS歌本上下册\SSS歌词本下册\184.Open Shut Them #4 Super Simple Songs.jpg,,跳过,不支持的文件类型: .jpg
+
+=== 复制报告 ===
+总处理文件数: 56
+成功复制: 42 个文件
+复制失败: 0 个文件
+跳过文件: 14 个文件
+日志文件: ./logs/sss_resource_copy.log
