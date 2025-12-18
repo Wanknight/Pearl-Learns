@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -46,7 +48,7 @@ fun PictureBookButton(
 ) {
     val isPressed = remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (isPressed.value) 0.95f else 1.05f,
+        targetValue = if (isPressed.value) 0.95f else 1f,
         animationSpec = tween(
             durationMillis = PictureBookUiConstants.ANIM_DURATION.toInt(),
             easing = LinearEasing
@@ -56,7 +58,7 @@ fun PictureBookButton(
     Box(
         modifier = modifier
             .scale(scale)
-            .height(PictureBookUiConstants.BUTTON_MIN_SIZE)
+            .defaultMinSize(minHeight = PictureBookUiConstants.BUTTON_MIN_SIZE)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -88,7 +90,9 @@ fun PictureBookButton(
                 fontSize = PictureBookUiConstants.TEXT_MIN_SIZE,
                 color = PictureBookUiConstants.TEXT_COLOR,
                 fontFamily = FontFamily.Cursive,
-                modifier = Modifier.padding(vertical = 8.dp)
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(vertical = 4.dp)
             )
         }
     }

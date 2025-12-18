@@ -26,15 +26,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun PictureBookCard(
-    title: String,
+fun PictureBookBaseCard(
     modifier: Modifier = Modifier,
-    content: @Composable (() -> Unit)? = null
+    content: @Composable () -> Unit
 ) {
     Card(
         modifier = modifier
-            .width(200.dp)
-            .height(280.dp)
             .drawBehind {
                 // 绘制手绘笔触轮廓
                 drawCardStroke()
@@ -45,6 +42,21 @@ fun PictureBookCard(
             defaultElevation = PictureBookUiConstants.SHADOW_ELEVATION,
             pressedElevation = PictureBookUiConstants.SHADOW_ELEVATION * 2
         )
+    ) {
+        content()
+    }
+}
+
+@Composable
+fun PictureBookCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable (() -> Unit)? = null
+) {
+    PictureBookBaseCard(
+        modifier = modifier
+            .width(200.dp)
+            .height(280.dp)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

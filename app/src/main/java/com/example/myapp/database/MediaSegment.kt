@@ -13,7 +13,7 @@ import androidx.room.PrimaryKey
     tableName = "media_segments",
     foreignKeys = [
         ForeignKey(
-            entity = MediaResource::class,
+            entity = MediaResourceEntity::class,
             parentColumns = ["id"],
             childColumns = ["mediaResourceId"],
             onDelete = ForeignKey.CASCADE

@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Color
 import com.example.myapp.R
 import com.example.myapp.database.DailyPlan
 import com.example.myapp.database.MediaSegment
@@ -77,7 +79,6 @@ fun DailyPlanDetailScreen(
                 
                 // 媒体资源列表
                 mediaSegments.forEachIndexed { index, segment ->
-                    val _isVideo = segment.mediaResourceId.toString().contains("video") // 假设可以通过ID判断类型，实际应从MediaResource获取
                     Column(
                         modifier = Modifier
                             .padding(bottom = 12.dp, start = 16.dp)
@@ -100,7 +101,7 @@ fun DailyPlanDetailScreen(
                                 modifier = Modifier.padding(end = 8.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.PlayArrow,
+                                    painter = painterResource(id = R.drawable.ic_play),
                                     contentDescription = "播放媒体片段",
                                     tint = PictureBookUiConstants.PRIMARY_COLOR
                                 )
@@ -133,7 +134,8 @@ fun DailyPlanDetailScreen(
             PictureBookButton(
                 text = "标记为已完成",
                 onClick = { /* TODO: 实现完成功能 */ },
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier.padding(bottom = 8.dp),
+                iconPainter = painterResource(id = R.drawable.ic_success)
             )
             
             PictureBookButton(

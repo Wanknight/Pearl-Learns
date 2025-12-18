@@ -185,6 +185,7 @@ class FFmpegService {
      * @param inputPaths 输入文件路径列表
      * @return 临时文件列表路径
      */
+    @Suppress("UNUSED_PARAMETER")
     private fun createTempFileList(_inputPaths: List<String>): String {
         // 注意：实际实现中需要创建一个临时文件并写入输入路径
         // 这里简化处理，直接返回一个示例路径
@@ -196,6 +197,7 @@ class FFmpegService {
      * 删除临时文件
      * @param filePath 文件路径
      */
+    @Suppress("UNUSED_PARAMETER")
     private fun deleteTempFile(_filePath: String) {
         // 注意：实际实现中需要删除临时文件
         // 这里简化处理，不做实际删除操作

@@ -4,11 +4,11 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 /**
- * 媒体资源实体类
- * 管理音视频资源
+ * 媒体资源数据库实体类
+ * 用于在Room数据库中存储音视频资源信息
  */
 @Entity(tableName = "media_resources")
-data class MediaResource(
+data class MediaResourceEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
     val title: String, // 资源标题

@@ -6,13 +6,16 @@ import androidx.lifecycle.viewModelScope
 import com.example.myapp.database.DailyPlan
 import com.example.myapp.database.LearningProgress
 import com.example.myapp.database.WeekPlan
-import com.example.myapp.media.utils.MediaResourceInfo
+import com.example.myapp.model.MediaResource
 import com.example.myapp.media.utils.MediaResourceManager
 import com.example.myapp.tpr.repository.TprRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * TPR模块ViewModel
@@ -22,6 +25,10 @@ class TprViewModel(
     private val repository: TprRepository,
     private val mediaResourceManager: MediaResourceManager
 ) : ViewModel() {
+
+    private fun getCurrentDateString(): String {
+        return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+    }
     // 周计划列表状态
     private val _weekPlans = MutableStateFlow<List<WeekPlan>>(emptyList())
     val weekPlans: StateFlow<List<WeekPlan>> = _weekPlans.asStateFlow()
@@ -101,7 +108,7 @@ class TprViewModel(
         viewModelScope.launch {
             try {
                 // 获取当前日期
-                val currentDate = java.time.LocalDate.now().toString()
+                val currentDate = getCurrentDateString()
                 val currentWeekId = _currentWeekPlan.value?.id ?: return@launch
                 
                 // 创建学习进度记录
@@ -141,7 +148,7 @@ class TprViewModel(
         viewModelScope.launch {
             try {
                 // 获取当前日期
-                val currentDate = java.time.LocalDate.now().toString()
+                val currentDate = getCurrentDateString()
                 val currentWeekId = _currentWeekPlan.value?.id ?: return@launch
                 
                 // 创建学习进度记录（标记为跳过）
@@ -180,7 +187,7 @@ class TprViewModel(
         viewModelScope.launch {
             try {
                 // 获取当前日期
-                val currentDate = java.time.LocalDate.now().toString()
+                val currentDate = getCurrentDateString()
                 val currentWeekId = _currentWeekPlan.value?.id ?: return@launch
                 
                 // 创建学习进度记录（标记为顺延）
@@ -207,13 +214,13 @@ class TprViewModel(
     /**
      * 检查并解锁下一天
      */
+    @Suppress("UNUSED_PARAMETER")
     private fun checkAndUnlockNextDay(dailyPlanId: Long, weekPlanId: Long) {
         viewModelScope.launch {
             try {
                 val currentDailyPlan = repository.getDailyPlanById(dailyPlanId)
                 if (currentDailyPlan != null) {
                     val nextDayNumber = currentDailyPlan.dayNumber + 1
-                    val _nextDailyPlan = repository.getDailyPlanByWeekPlanIdAndDayNumber(weekPlanId, nextDayNumber)
                     
                     // 这里可以添加解锁下一天的逻辑
                     // 目前DailyPlan表中没有isLocked字段，我们假设下一天会自动解锁
@@ -299,7 +306,7 @@ class TprViewModel(
      * @param filename 文件名
      * @return 匹配的媒体资源，或null
      */
-    fun getMediaResourceByFilename(filename: String): MediaResourceInfo? {
+    fun getMediaResourceByFilename(filename: String): MediaResource? {
         return try {
             mediaResourceManager.getMediaResourceByFilename(filename)
         } catch (e: Exception) {
@@ -313,7 +320,7 @@ class TprViewModel(
      * @param coreSong 核心歌曲名
      * @return 匹配的媒体资源，或null
      */
-    fun getMediaResourceByCoreSong(coreSong: String): MediaResourceInfo? {
+    fun getMediaResourceByCoreSong(coreSong: String): MediaResource? {
         return try {
             mediaResourceManager.getMediaResourceByCoreSong(coreSong)
         } catch (e: Exception) {
@@ -328,7 +335,7 @@ class TprViewModel(
      * @param stage 资源阶段
      * @return 匹配的媒体资源，或null
      */
-    fun getMediaResourceByTitleAndStage(title: String, stage: String): MediaResourceInfo? {
+    fun getMediaResourceByTitleAndStage(title: String, stage: String): MediaResource? {
         return try {
             mediaResourceManager.getMediaResourceByTitleAndStage(title, stage)
         } catch (e: Exception) {

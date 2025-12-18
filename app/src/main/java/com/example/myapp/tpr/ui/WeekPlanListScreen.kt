@@ -17,12 +17,15 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import com.example.myapp.R
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -142,19 +145,35 @@ fun WeekPlanItem(
             
             // 锁定状态文本
             if (weekPlan.isLocked) {
-                Text(
-                    text = "🔒 锁定",
-                    fontSize = 16.sp,
-                    color = PictureBookUiConstants.STROKE_COLOR.copy(alpha = 0.6f),
-                    fontFamily = FontFamily.Cursive
-                )
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.week_plan_locked),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = Color.Unspecified
+                    )
+                    Text(
+                        text = " 锁定",
+                        fontSize = 16.sp,
+                        color = PictureBookUiConstants.STROKE_COLOR.copy(alpha = 0.6f),
+                        fontFamily = FontFamily.Cursive
+                    )
+                }
             } else {
-                Text(
-                    text = "✅ 已解锁",
-                    fontSize = 16.sp,
-                    color = PictureBookUiConstants.PRIMARY_COLOR,
-                    fontFamily = FontFamily.Cursive
-                )
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.week_plan_unlocked),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = Color.Unspecified
+                    )
+                    Text(
+                        text = " 已解锁",
+                        fontSize = 16.sp,
+                        color = PictureBookUiConstants.PRIMARY_COLOR,
+                        fontFamily = FontFamily.Cursive
+                    )
+                }
             }
         }
     }

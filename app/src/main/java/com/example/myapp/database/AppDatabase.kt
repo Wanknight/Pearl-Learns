@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WeekPlan::class,
         DailyPlan::class,
         LearningProgress::class,
-        MediaResource::class,
+        MediaResourceEntity::class,
         MediaSegment::class,
         DailyPlanMedia::class
     ],

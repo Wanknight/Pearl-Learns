@@ -9,11 +9,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.AutoMirrored.Filled
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.VolumeDown
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Color
+import com.example.myapp.R
 
 /**
  * 格式化时长（毫秒）为 HH:MM:SS 或 MM:SS 格式
@@ -106,9 +110,10 @@ fun PlaybackControls(
             // 快退按钮
             IconButton(onClick = onSeekBackward) {
                 Icon(
-                    imageVector = Icons.Default.Replay,
+                    painter = painterResource(id = R.drawable.ic_backward),
                     contentDescription = "快退",
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(48.dp),
+                    tint = Color.Unspecified
                 )
             }
             
@@ -120,9 +125,10 @@ fun PlaybackControls(
                 modifier = Modifier.size(72.dp)
             ) {
                 Icon(
-                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    painter = painterResource(id = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
                     contentDescription = if (isPlaying) "暂停" else "播放",
-                    modifier = Modifier.size(72.dp)
+                    modifier = Modifier.size(72.dp),
+                    tint = Color.Unspecified
                 )
             }
             
@@ -131,9 +137,10 @@ fun PlaybackControls(
             // 快进按钮
             IconButton(onClick = onSeekForward) {
                 Icon(
-                    imageVector = Icons.Default.Replay,
+                    painter = painterResource(id = R.drawable.ic_forward),
                     contentDescription = "快进",
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(48.dp),
+                    tint = Color.Unspecified
                 )
             }
         }
@@ -146,8 +153,9 @@ fun PlaybackControls(
             modifier = Modifier.size(48.dp)
         ) {
             Icon(
-                imageVector = Icons.Default.Stop,
-                contentDescription = "停止播放"
+                painter = painterResource(id = R.drawable.ic_stop),
+                contentDescription = "停止播放",
+                tint = Color.Unspecified
             )
         }
     }
@@ -173,8 +181,9 @@ fun VolumeControl(
     ) {
         IconButton(onClick = { isMuted = !isMuted }) {
             Icon(
-                imageVector = if (isMuted) Filled.VolumeDown else Filled.VolumeUp,
-                contentDescription = if (isMuted) "取消静音" else "静音"
+                painter = painterResource(id = if (isMuted) R.drawable.ic_volume_mute else R.drawable.ic_volume_up),
+                contentDescription = if (isMuted) "取消静音" else "静音",
+                tint = Color.Unspecified
             )
         }
         Slider(

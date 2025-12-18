@@ -2,6 +2,7 @@ package com.example.myapp.media.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +26,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
+import androidx.compose.ui.res.painterResource
+import com.example.myapp.R
+
 /**
  * 音频播放专用页面
  * 采用音乐软件风格的音频播放界面布局
@@ -33,6 +37,8 @@ import androidx.compose.ui.unit.dp
 fun AudioPlayerScreen(
     title: String,
     isPlaying: Boolean,
+    isLoading: Boolean,
+    errorMessage: String? = null,
     currentPosition: Long,
     duration: Long,
     playbackSpeed: Float,
@@ -58,30 +64,60 @@ fun AudioPlayerScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // 封面图（音乐软件风格）
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(300.dp)
-                .background(Color(0xFF1D3557), shape = MaterialTheme.shapes.medium)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
+                .background(Color(0xFF1D3557), shape = MaterialTheme.shapes.medium),
+            contentAlignment = Alignment.Center
         ) {
-            // 音频图标
-            Icon(
-                imageVector = Icons.Default.MusicNote,
-                contentDescription = "Audio Icon",
-                modifier = Modifier.size(80.dp),
-                tint = Color.White
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            // 歌曲标题
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-                textAlign = TextAlign.Center
-            )
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // 音频图标
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_media_resources),
+                    contentDescription = "Audio Icon",
+                    modifier = Modifier.size(80.dp),
+                    tint = Color.White
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                // 歌曲标题
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = Color.White,
+                    textAlign = TextAlign.Center
+                )
+            }
+            
+            // 加载指示器
+            if (isLoading) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    modifier = Modifier.size(64.dp),
+                    color = Color.White
+                )
+            }
+            
+            // 错误提示
+            if (errorMessage != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.7f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = errorMessage,
+                        color = Color.Red,
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
         }
         
         Spacer(modifier = Modifier.height(24.dp))

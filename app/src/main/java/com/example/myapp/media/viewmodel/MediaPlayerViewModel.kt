@@ -3,6 +3,7 @@ package com.example.myapp.media.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapp.media.service.MediaPlayerService
+import com.example.myapp.model.MediaResource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,9 +31,17 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
     private val _playbackSpeed = MutableStateFlow(1.0f)
     val playbackSpeed: StateFlow<Float> = _playbackSpeed.asStateFlow()
     
-    // 当前播放的媒体URI
-    private val _currentMediaUri = MutableStateFlow<String?>(null)
-    val currentMediaUri: StateFlow<String?> = _currentMediaUri.asStateFlow()
+    // 当前播放的媒体资源
+    private val _currentMediaResource = MutableStateFlow<MediaResource?>(null)
+    val currentMediaResource: StateFlow<MediaResource?> = _currentMediaResource.asStateFlow()
+    
+    // 加载状态
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    // 错误信息
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
     
     /**
      * 初始化播放器
@@ -51,25 +60,63 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
     }
     
     /**
+     * 获取ExoPlayer实例
+     */
+    fun getPlayer(): androidx.media3.exoplayer.ExoPlayer? {
+        return mediaPlayerService.getPlayer()
+    }
+
+    /**
+     * 从MediaResource播放媒体
+     */
+    fun playMediaFromResource(mediaResource: MediaResource) {
+        _isLoading.value = true
+        _error.value = null // 清除旧的错误
+        val success = mediaPlayerService.setMediaItemFromResource(mediaResource)
+        if (success) {
+            mediaPlayerService.play()
+            _currentMediaResource.value = mediaResource
+        } else {
+            _error.value = "无法播放该资源"
+        }
+        _isLoading.value = false
+    }
+    
+    /**
+     * 从MediaResource播放媒体片段
+     */
+    fun playMediaSegmentFromResource(mediaResource: MediaResource, startTime: Long, endTime: Long) {
+        _isLoading.value = true
+        val success = mediaPlayerService.setMediaItemFromResourceWithSegment(mediaResource, startTime, endTime)
+        if (success) {
+            mediaPlayerService.play()
+            _currentMediaResource.value = mediaResource
+        }
+        _isLoading.value = false
+    }
+    
+    /**
      * 播放媒体
      */
     fun playMedia(uri: String, subtitleUri: String? = null) {
+        _isLoading.value = true
         val success = mediaPlayerService.setMediaItem(uri, subtitleUri)
         if (success) {
             mediaPlayerService.play()
-            _currentMediaUri.value = uri
         }
+        _isLoading.value = false
     }
     
     /**
      * 播放媒体片段
      */
     fun playMediaSegment(uri: String, startTime: Long, endTime: Long, subtitleUri: String? = null) {
+        _isLoading.value = true
         val success = mediaPlayerService.setMediaItemWithSegment(uri, startTime, endTime, subtitleUri)
         if (success) {
             mediaPlayerService.play()
-            _currentMediaUri.value = uri
         }
+        _isLoading.value = false
     }
     
     /**
@@ -88,7 +135,7 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
      */
     fun stopPlayback() {
         mediaPlayerService.stop()
-        _currentMediaUri.value = null
+        _currentMediaResource.value = null
     }
     
     /**
@@ -125,16 +172,31 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
     private fun observePlaybackState() {
         viewModelScope.launch {
             mediaPlayerService.playbackState.collectLatest {
+                // 更新播放状态
                 _isPlaying.value = it.isPlaying
                 _currentPosition.value = it.currentPosition
                 _duration.value = it.duration
                 _playbackSpeed.value = it.playbackSpeed
+                
+                // 根据PlaybackStatus更新加载状态
+                _isLoading.value = it.isLoading
+
+                _error.value = it.errorMessage
             }
         }
     }
     
+    /**
+     * 清除错误信息
+     */
+    fun clearError() {
+        _error.value = null
+    }
+
     override fun onCleared() {
         super.onCleared()
-        releasePlayer()
+        // 注意：ViewModel被销毁时不释放播放器资源，
+        // 因为MediaPlayerService是单例，可能被其他组件使用
+        // releasePlayer()
     }
 }

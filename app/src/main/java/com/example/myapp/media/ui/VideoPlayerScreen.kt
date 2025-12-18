@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 
 /**
@@ -34,6 +33,8 @@ import androidx.media3.ui.PlayerView
 fun VideoPlayerScreen(
     title: String,
     isPlaying: Boolean,
+    isLoading: Boolean,
+    errorMessage: String? = null,
     currentPosition: Long,
     duration: Long,
     playbackSpeed: Float,
@@ -73,19 +74,45 @@ fun VideoPlayerScreen(
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .background(Color.Black)
-                .padding(bottom = 16.dp)
+                .padding(bottom = 16.dp),
+            contentAlignment = Alignment.Center
         ) {
             if (player != null) {
                 androidx.compose.ui.viewinterop.AndroidView(
                     factory = { context ->
                         PlayerView(context).apply {
                             this.player = player
-                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                             useController = false // 禁用默认控制器，使用自定义Compose控制器
                         }
                     },
                     modifier = Modifier.fillMaxSize()
                 )
+            }
+            
+            // 加载指示器
+            if (isLoading) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    modifier = Modifier.size(64.dp),
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.primary
+                )
+            }
+            
+            // 错误提示
+            if (errorMessage != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.7f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = errorMessage,
+                        color = Color.Red,
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
             }
         }
         
