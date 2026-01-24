@@ -15,7 +15,8 @@ data class MediaResource(
     val stage: String = "", // 阶段：萌芽期、联动期、爆发期、表达期
     val createTime: Long = 0, // 创建时间（毫秒）
     val isFavorite: Boolean = false, // 是否收藏
-    val subtitleUri: String? = null // 字幕文件URI
+    val subtitleUri: String? = null, // 字幕文件URI
+    val lyricUri: String? = null // 歌词文件URI（LRC / WebVTT）
 ) {
     /**
      * 资源类型枚举

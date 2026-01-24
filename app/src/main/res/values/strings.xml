@@ -1,4 +1,18 @@
 <resources>
     <string name="app_name">MyApp</string>
     <string name="hello_world">Hello, World!</string>
+
+    <string name="media_playback_channel_name">媒体播放</string>
+    <string name="media_playback_channel_description">播放控制与进度</string>
+
+    <string name="daily_course_notification_channel_name">每日课程提醒</string>
+    <string name="daily_course_notification_channel_description">每日课程通知与日程快捷添加</string>
+    <string name="daily_course_notification_title">今日课程提醒</string>
+    <string name="daily_course_notification_content">打开应用开始今日课程，或一键加入系统日程。</string>
+    <string name="daily_course_notification_action_open">打开课程</string>
+    <string name="daily_course_notification_action_add_calendar">加入日程</string>
+    <string name="daily_course_calendar_title">英语启蒙｜每日课程</string>
+    <string name="daily_course_calendar_description">每日课程提醒（来自英语启蒙 App）</string>
+    <string name="daily_course_toggle_enable">开启每日课程提醒</string>
+    <string name="daily_course_toggle_disable">关闭每日课程提醒</string>
 </resources>

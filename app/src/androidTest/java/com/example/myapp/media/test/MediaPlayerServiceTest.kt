@@ -1,8 +1,10 @@
 package com.example.myapp.media.test
 
+import android.content.ComponentName
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.myapp.media.service.MediaPlaybackForegroundService
 import com.example.myapp.media.utils.MediaResourceManager
 import com.example.myapp.model.MediaResource
 import org.junit.Assert.assertEquals
@@ -60,5 +62,13 @@ class MediaPlayerServiceTest {
 
         assertEquals(MediaResource.Type.AUDIO, audioResource.type)
         assertEquals(MediaResource.Type.VIDEO, videoResource.type)
+    }
+
+    @Test
+    fun testMediaPlaybackForegroundServiceDeclared() {
+        val pm = context.packageManager
+        val componentName = ComponentName(context, MediaPlaybackForegroundService::class.java)
+        val serviceInfo = pm.getServiceInfo(componentName, 0)
+        assertNotNull(serviceInfo)
     }
 }

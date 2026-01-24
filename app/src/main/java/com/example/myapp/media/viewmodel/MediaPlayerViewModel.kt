@@ -3,12 +3,15 @@ package com.example.myapp.media.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapp.media.service.MediaPlayerService
+import com.example.myapp.media.utils.TimedText
 import com.example.myapp.model.MediaResource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import java.util.Random
+import kotlin.collections.ArrayDeque
 
 /**
  * 媒体播放ViewModel
@@ -30,7 +33,16 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
     // 播放速度
     private val _playbackSpeed = MutableStateFlow(1.0f)
     val playbackSpeed: StateFlow<Float> = _playbackSpeed.asStateFlow()
-    
+
+    private val _volume = MutableStateFlow(1.0f)
+    val volume: StateFlow<Float> = _volume.asStateFlow()
+
+    private val _playbackQueue = MutableStateFlow(PlaybackQueue())
+    val playbackQueue: StateFlow<PlaybackQueue> = _playbackQueue.asStateFlow()
+
+    private val _playbackMode = MutableStateFlow(PlaybackMode.LIST_REPEAT)
+    val playbackMode: StateFlow<PlaybackMode> = _playbackMode.asStateFlow()
+
     // 当前播放的媒体资源
     private val _currentMediaResource = MutableStateFlow<MediaResource?>(null)
     val currentMediaResource: StateFlow<MediaResource?> = _currentMediaResource.asStateFlow()
@@ -42,6 +54,17 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
     // 错误信息
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
+
+    // 播放 UI 状态
+    private val _uiState = MutableStateFlow(PlaybackUiState.NONE)
+    val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
+
+    private val _timedText = MutableStateFlow<List<TimedText>>(emptyList())
+    val timedText: StateFlow<List<TimedText>> = _timedText.asStateFlow()
+
+    private var lastPlaybackStatus: MediaPlayerService.PlaybackStatus? = null
+    private val shuffleHistory = ArrayDeque<Int>()
+    private val shuffleRandom = Random()
     
     /**
      * 初始化播放器
@@ -50,6 +73,7 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
         mediaPlayerService.initializePlayer()
         // 监听播放状态变化
         observePlaybackState()
+        observeTimedText()
     }
     
     /**
@@ -69,17 +93,80 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
     /**
      * 从MediaResource播放媒体
      */
-    fun playMediaFromResource(mediaResource: MediaResource) {
+    fun playMediaFromResource(mediaResource: MediaResource, uiStateAfterStart: PlaybackUiState? = PlaybackUiState.DETAIL) {
+        _playbackQueue.value = PlaybackQueue.single(mediaResource)
+        shuffleHistory.clear()
+        startPlayback(mediaResource, uiStateAfterStart)
+    }
+
+    fun playFromList(resources: List<MediaResource>, selected: MediaResource) {
+        _playbackQueue.value = PlaybackQueue.fromSelection(resources, selected)
+        shuffleHistory.clear()
+        _playbackQueue.value.currentOrNull()?.let { startPlayback(it, PlaybackUiState.DETAIL) }
+    }
+
+    fun togglePlaybackMode() {
+        _playbackMode.value = when (_playbackMode.value) {
+            PlaybackMode.SINGLE_REPEAT -> PlaybackMode.LIST_REPEAT
+            PlaybackMode.LIST_REPEAT -> PlaybackMode.SHUFFLE
+            PlaybackMode.SHUFFLE -> PlaybackMode.SINGLE_REPEAT
+        }
+    }
+
+    fun playAt(index: Int) {
+        val item = _playbackQueue.value.itemAtOrNull(index) ?: return
+        _playbackQueue.value = _playbackQueue.value.withIndex(index)
+        startPlayback(item, uiStateAfterStart = null)
+    }
+
+    private fun startPlayback(mediaResource: MediaResource, uiStateAfterStart: PlaybackUiState?) {
         _isLoading.value = true
-        _error.value = null // 清除旧的错误
+        _error.value = null
         val success = mediaPlayerService.setMediaItemFromResource(mediaResource)
         if (success) {
             mediaPlayerService.play()
             _currentMediaResource.value = mediaResource
+            if (uiStateAfterStart != null) {
+                _uiState.value = uiStateAfterStart
+            }
         } else {
             _error.value = "无法播放该资源"
         }
         _isLoading.value = false
+    }
+
+    /**
+     * 设置 UI 状态
+     */
+    fun setUiState(state: PlaybackUiState) {
+        _uiState.value = state
+    }
+
+    /**
+     * 展开播放详情页
+     */
+    fun expandPlayer() {
+        if (_currentMediaResource.value != null) {
+            _uiState.value = PlaybackUiState.DETAIL
+        }
+    }
+
+    /**
+     * 切换到迷你播放模式
+     */
+    fun minimizePlayer() {
+        if (_currentMediaResource.value != null) {
+            _uiState.value = PlaybackUiState.MINI
+        }
+    }
+
+    /**
+     * 关闭播放器
+     */
+    fun closePlayer() {
+        mediaPlayerService.stop()
+        _currentMediaResource.value = null
+        _uiState.value = PlaybackUiState.NONE
     }
     
     /**
@@ -129,6 +216,11 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
             mediaPlayerService.play()
         }
     }
+
+    fun stopAndReset() {
+        mediaPlayerService.pause()
+        mediaPlayerService.seekTo(0)
+    }
     
     /**
      * 停止播放
@@ -136,6 +228,67 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
     fun stopPlayback() {
         mediaPlayerService.stop()
         _currentMediaResource.value = null
+    }
+
+    fun playNext(auto: Boolean = false) {
+        val queue = _playbackQueue.value
+        if (queue.items.isEmpty()) return
+
+        when (_playbackMode.value) {
+            PlaybackMode.SHUFFLE -> {
+                val nextIndex = queue.randomNextIndex(shuffleRandom)
+                if (nextIndex == queue.currentIndex) {
+                    mediaPlayerService.seekTo(0)
+                    mediaPlayerService.play()
+                    return
+                }
+                shuffleHistory.addLast(queue.currentIndex)
+                _playbackQueue.value = queue.withIndex(nextIndex)
+                queue.itemAtOrNull(nextIndex)?.let { startPlayback(it, uiStateAfterStart = null) }
+            }
+            PlaybackMode.SINGLE_REPEAT,
+            PlaybackMode.LIST_REPEAT -> {
+                val nextIndex = when (_playbackMode.value) {
+                    PlaybackMode.LIST_REPEAT -> queue.nextIndexListRepeat()
+                    else -> queue.nextIndexOrNull() ?: -1
+                }
+                if (nextIndex !in queue.items.indices) {
+                    if (auto) {
+                        mediaPlayerService.pause()
+                    }
+                    return
+                }
+                _playbackQueue.value = queue.withIndex(nextIndex)
+                queue.itemAtOrNull(nextIndex)?.let { startPlayback(it, uiStateAfterStart = null) }
+            }
+        }
+    }
+
+    fun playPrevious(restartThresholdMs: Long = 5000) {
+        val currentPosition = _currentPosition.value
+        if (currentPosition > restartThresholdMs) {
+            mediaPlayerService.seekTo(0)
+            mediaPlayerService.play()
+            return
+        }
+
+        val queue = _playbackQueue.value
+        if (queue.items.isEmpty()) return
+
+        val previousIndex = when (_playbackMode.value) {
+            PlaybackMode.SHUFFLE -> shuffleHistory.removeLastOrNull() ?: queue.previousIndexOrNull() ?: -1
+            PlaybackMode.LIST_REPEAT -> queue.previousIndexListRepeat()
+            PlaybackMode.SINGLE_REPEAT -> queue.previousIndexOrNull() ?: -1
+        }
+
+        if (previousIndex !in queue.items.indices) {
+            mediaPlayerService.seekTo(0)
+            mediaPlayerService.play()
+            return
+        }
+
+        _playbackQueue.value = queue.withIndex(previousIndex)
+        queue.itemAtOrNull(previousIndex)?.let { startPlayback(it, uiStateAfterStart = null) }
     }
     
     /**
@@ -177,11 +330,33 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
                 _currentPosition.value = it.currentPosition
                 _duration.value = it.duration
                 _playbackSpeed.value = it.playbackSpeed
+                _volume.value = it.volume
                 
                 // 根据PlaybackStatus更新加载状态
                 _isLoading.value = it.isLoading
 
                 _error.value = it.errorMessage
+
+                val previousStatus = lastPlaybackStatus
+                lastPlaybackStatus = it.status
+                if (it.status == MediaPlayerService.PlaybackStatus.ENDED && previousStatus != MediaPlayerService.PlaybackStatus.ENDED) {
+                    when (_playbackMode.value) {
+                        PlaybackMode.SINGLE_REPEAT -> {
+                            mediaPlayerService.seekTo(0)
+                            mediaPlayerService.play()
+                        }
+                        PlaybackMode.LIST_REPEAT,
+                        PlaybackMode.SHUFFLE -> playNext(auto = true)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun observeTimedText() {
+        viewModelScope.launch {
+            mediaPlayerService.timedText.collectLatest {
+                _timedText.value = it
             }
         }
     }
@@ -199,4 +374,14 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
         // 因为MediaPlayerService是单例，可能被其他组件使用
         // releasePlayer()
     }
+}
+
+/**
+ * 播放 UI 状态
+ */
+enum class PlaybackUiState {
+    NONE,       // 无播放
+    DETAIL,     // 详情页播放
+    MINI,       // 底部迷你播放条
+    FULLSCREEN  // 视频全屏
 }

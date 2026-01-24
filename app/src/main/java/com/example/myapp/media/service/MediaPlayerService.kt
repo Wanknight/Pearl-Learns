@@ -3,18 +3,28 @@ package com.example.myapp.media.service
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
+import com.example.myapp.media.utils.TimedText
+import com.example.myapp.media.utils.TimedTextUtils
 import com.example.myapp.model.MediaResource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 import androidx.media3.common.PlaybackException
@@ -39,6 +49,9 @@ class MediaPlayerService private constructor(private val context: Context) {
     // 播放状态共享流
     private val _playbackState = MutableSharedFlow<PlaybackState>(replay = 1)
     val playbackState: SharedFlow<PlaybackState> = _playbackState.asSharedFlow()
+
+    private val _timedText = MutableStateFlow<List<TimedText>>(emptyList())
+    val timedText: StateFlow<List<TimedText>> = _timedText.asStateFlow()
     
     // 当前播放的媒体资源
     private var currentMediaResource: MediaResource? = null
@@ -68,6 +81,7 @@ class MediaPlayerService private constructor(private val context: Context) {
         val currentPosition: Long,       // 当前播放位置（毫秒）
         val duration: Long,              // 媒体总时长（毫秒）
         val playbackSpeed: Float,        // 播放速度
+        val volume: Float,              // 音量（0.0-1.0）
         val isLoading: Boolean = false,  // 是否正在加载
         val errorMessage: String? = null // 错误信息
     )
@@ -115,8 +129,17 @@ class MediaPlayerService private constructor(private val context: Context) {
      */
     fun initializePlayer() {
         if (player == null) {
-            player = ExoPlayer.Builder(context).build()
+            player = ExoPlayer.Builder(context)
+                .setHandleAudioBecomingNoisy(true)
+                .build()
             player?.addListener(playerListener)
+
+            val audioAttributes = AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build()
+            player?.setAudioAttributes(audioAttributes, true)
+            player?.volume = 1.0f
             
             // 初始化MediaSession
             mediaSession = MediaSession.Builder(context, player!!).build()
@@ -128,7 +151,10 @@ class MediaPlayerService private constructor(private val context: Context) {
     /**
      * 释放播放器资源
      */
+    @OptIn(UnstableApi::class)
     fun releasePlayer() {
+        _timedText.value = emptyList()
+
         // 释放MediaSession资源
         mediaSession?.release()
         mediaSession = null
@@ -149,6 +175,13 @@ class MediaPlayerService private constructor(private val context: Context) {
             initializePlayer()
         }
         return player
+    }
+
+    fun getMediaSessionOrNull(): MediaSession? {
+        if (player == null) {
+            initializePlayer()
+        }
+        return mediaSession
     }
     
     /**
@@ -205,11 +238,26 @@ class MediaPlayerService private constructor(private val context: Context) {
                         .build()
                     mediaItemBuilder.setClippingConfiguration(clippingConfiguration)
                 }
+
+            val subtitleConfig = mediaResource.subtitleUri
+                ?.takeIf { it.endsWith(".vtt", ignoreCase = true) }
+                ?.let { subtitleUriString ->
+                    val subtitleUri = buildMediaUri(subtitleUriString)
+                    MediaItem.SubtitleConfiguration.Builder(subtitleUri)
+                        .setMimeType(MimeTypes.TEXT_VTT)
+                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                        .build()
+                }
+            if (subtitleConfig != null) {
+                mediaItemBuilder.setSubtitleConfigurations(listOf(subtitleConfig))
+            }
             
             // 设置媒体项
             player.setMediaItem(mediaItemBuilder.build())
             player.prepare()
             updatePlaybackState()
+
+            loadTimedTextForResource(mediaResource)
             
             // 保存当前播放的媒体资源和片段信息
             currentMediaResource = mediaResource
@@ -227,7 +275,20 @@ class MediaPlayerService private constructor(private val context: Context) {
             return false
         }
     }
-    
+
+    private fun loadTimedTextForResource(mediaResource: MediaResource) {
+        val uriString = when (mediaResource.type) {
+            MediaResource.Type.AUDIO -> mediaResource.lyricUri
+            MediaResource.Type.VIDEO -> mediaResource.subtitleUri
+        } ?: run {
+            _timedText.value = emptyList()
+            return
+        }
+        serviceScope.launch {
+            _timedText.value = TimedTextUtils.loadTimedText(context, uriString)
+        }
+    }
+
     /**
      * 处理不同来源的资源URI
      * @param mediaResource 统一的媒体资源模型
@@ -319,6 +380,8 @@ class MediaPlayerService private constructor(private val context: Context) {
     ): Boolean {
         try {
             val player = getPlayer() ?: return false
+
+            _timedText.value = emptyList()
             
             // 处理不同类型的资源路径
             val mediaUri = buildMediaUri(resourcePath)
@@ -395,7 +458,13 @@ class MediaPlayerService private constructor(private val context: Context) {
      * 开始播放
      */
     fun play() {
-        getPlayer()?.play()
+        ensureForegroundService()
+        getPlayer()?.let {
+            if (it.playbackState == Player.STATE_ENDED) {
+                it.seekTo(0)
+            }
+            it.play()
+        }
         updatePlaybackState()
         startPeriodicStateUpdates()
     }
@@ -414,6 +483,22 @@ class MediaPlayerService private constructor(private val context: Context) {
     fun stop() {
         getPlayer()?.stop()
         updatePlaybackState()
+        stopForegroundService()
+    }
+
+    private fun ensureForegroundService() {
+        val intent = android.content.Intent(context, MediaPlaybackForegroundService::class.java)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            context.startForegroundService(intent)
+        } else {
+            context.startService(intent)
+        }
+    }
+
+    private fun stopForegroundService() {
+        val intent = android.content.Intent(context, MediaPlaybackForegroundService::class.java)
+            .setAction(MediaPlaybackForegroundService.ACTION_STOP)
+        context.startService(intent)
     }
     
     /**
@@ -446,6 +531,7 @@ class MediaPlayerService private constructor(private val context: Context) {
      */
     fun setVolume(volume: Float) {
         getPlayer()?.volume = volume
+        updatePlaybackState()
     }
     
     /**
@@ -507,6 +593,7 @@ class MediaPlayerService private constructor(private val context: Context) {
                 currentPosition = it.currentPosition,
                 duration = it.duration,
                 playbackSpeed = it.playbackParameters.speed,
+                volume = it.volume,
                 isLoading = it.playbackState == Player.STATE_BUFFERING,
                 errorMessage = errorMessage
             )

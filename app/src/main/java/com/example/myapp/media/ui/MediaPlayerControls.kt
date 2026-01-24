@@ -1,6 +1,9 @@
 package com.example.myapp.media.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,30 +11,29 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.VolumeDown
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.graphics.Color
 import com.example.myapp.R
+import com.example.myapp.ui.components.PictureBookUiConstants
 
 /**
  * 格式化时长（毫秒）为 HH:MM:SS 或 MM:SS 格式
@@ -60,13 +62,18 @@ fun PlaybackProgressBar(
     onProgressChange: (Float) -> Unit,
     onProgressChangeFinished: (Float) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Slider(
             value = progress,
             onValueChange = onProgressChange,
             onValueChangeFinished = { onProgressChangeFinished(progress) },
             modifier = Modifier.fillMaxWidth(),
-            enabled = duration > 0
+            enabled = duration > 0,
+            colors = SliderDefaults.colors(
+                thumbColor = PictureBookUiConstants.PRIMARY_COLOR,
+                activeTrackColor = PictureBookUiConstants.PRIMARY_COLOR,
+                inactiveTrackColor = PictureBookUiConstants.SECONDARY_COLOR.copy(alpha = 0.3f)
+            )
         )
         
         // 播放时间显示
@@ -76,11 +83,13 @@ fun PlaybackProgressBar(
         ) {
             Text(
                 text = formatDuration(currentPosition),
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodySmall,
+                color = PictureBookUiConstants.TEXT_COLOR
             )
             Text(
                 text = formatDuration(duration),
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodySmall,
+                color = PictureBookUiConstants.TEXT_COLOR
             )
         }
     }
@@ -94,8 +103,8 @@ fun PlaybackControls(
     isPlaying: Boolean,
     onPlayPause: () -> Unit,
     onStop: () -> Unit,
-    onSeekForward: () -> Unit,
-    onSeekBackward: () -> Unit
+    onNext: () -> Unit,
+    onPrevious: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -107,11 +116,13 @@ fun PlaybackControls(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 快退按钮
-            IconButton(onClick = onSeekBackward) {
+            IconButton(
+                onClick = onPrevious,
+                modifier = Modifier.size(56.dp)
+            ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_backward),
-                    contentDescription = "快退",
+                    contentDescription = "上一首",
                     modifier = Modifier.size(48.dp),
                     tint = Color.Unspecified
                 )
@@ -134,11 +145,13 @@ fun PlaybackControls(
             
             Spacer(modifier = Modifier.padding(horizontal = 16.dp))
             
-            // 快进按钮
-            IconButton(onClick = onSeekForward) {
+            IconButton(
+                onClick = onNext,
+                modifier = Modifier.size(56.dp)
+            ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_forward),
-                    contentDescription = "快进",
+                    contentDescription = "下一首",
                     modifier = Modifier.size(48.dp),
                     tint = Color.Unspecified
                 )
@@ -150,11 +163,12 @@ fun PlaybackControls(
         // 停止按钮
         IconButton(
             onClick = onStop,
-            modifier = Modifier.size(48.dp)
+            modifier = Modifier.size(72.dp)
         ) {
             Icon(
                 painter = painterResource(id = R.drawable.ic_stop),
                 contentDescription = "停止播放",
+                modifier = Modifier.size(56.dp),
                 tint = Color.Unspecified
             )
         }
@@ -169,9 +183,13 @@ fun VolumeControl(
     volume: Float,
     onVolumeChange: (Float) -> Unit
 ) {
-    // 音量状态
-    var isMuted by remember { mutableStateOf(volume == 0f) }
-    var displayVolume by remember { mutableStateOf(if (isMuted) 0f else volume) }
+    val isMuted = volume <= 0f
+    var lastNonZeroVolume by remember { mutableStateOf(1.0f) }
+    LaunchedEffect(volume) {
+        if (volume > 0f) {
+            lastNonZeroVolume = volume
+        }
+    }
     
     Row(
         modifier = Modifier
@@ -179,7 +197,13 @@ fun VolumeControl(
             .padding(horizontal = 32.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = { isMuted = !isMuted }) {
+        IconButton(onClick = { 
+            if (isMuted) {
+                onVolumeChange(lastNonZeroVolume.coerceAtLeast(0.1f))
+            } else {
+                onVolumeChange(0f)
+            }
+        }) {
             Icon(
                 painter = painterResource(id = if (isMuted) R.drawable.ic_volume_mute else R.drawable.ic_volume_up),
                 contentDescription = if (isMuted) "取消静音" else "静音",
@@ -187,18 +211,22 @@ fun VolumeControl(
             )
         }
         Slider(
-            value = if (isMuted) 0f else displayVolume,
+            value = volume.coerceIn(0f, 1f),
             onValueChange = { 
-                displayVolume = it
-                if (isMuted && it > 0) isMuted = false
-                onVolumeChange(if (isMuted) 0f else it)
+                onVolumeChange(it)
             },
             modifier = Modifier.weight(1f),
-            valueRange = 0f..1f
+            valueRange = 0f..1f,
+            colors = SliderDefaults.colors(
+                thumbColor = PictureBookUiConstants.SECONDARY_COLOR,
+                activeTrackColor = PictureBookUiConstants.SECONDARY_COLOR,
+                inactiveTrackColor = PictureBookUiConstants.SECONDARY_COLOR.copy(alpha = 0.3f)
+            )
         )
         Text(
-            text = "${(if (isMuted) 0f else displayVolume * 100).toInt()}%",
-            style = MaterialTheme.typography.bodyMedium,
+            text = "${(volume.coerceIn(0f, 1f) * 100).toInt()}%",
+            style = MaterialTheme.typography.bodySmall,
+            color = PictureBookUiConstants.TEXT_COLOR,
             modifier = Modifier.padding(start = 16.dp, end = 8.dp)
         )
     }
@@ -221,38 +249,38 @@ fun PlaybackSpeedControl(
             .padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 播放速度控制
+        Text(
+            text = "播放速度",
+            style = MaterialTheme.typography.titleSmall,
+            color = PictureBookUiConstants.TEXT_COLOR,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "播放速度: ",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(end = 8.dp)
-            )
-            Row(
-                modifier = Modifier,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                speedOptions.forEach { speed ->
-                    androidx.compose.material3.Button(
-                        onClick = { onPlaybackSpeedChange(speed) },
-                        modifier = Modifier.size(56.dp),
-                        enabled = speed != playbackSpeed,
-                        shape = MaterialTheme.shapes.small
-                    ) {
-                        Text(text = "${speed}x", fontSize = 12.sp)
-                    }
+            speedOptions.forEach { speed ->
+                val isSelected = speed == playbackSpeed
+                Box(
+                    modifier = Modifier
+                        .size(width = 50.dp, height = 36.dp)
+                        .clip(RoundedCornerShape(PictureBookUiConstants.CARD_CORNER_RADIUS))
+                        .background(
+                            if (isSelected) PictureBookUiConstants.PRIMARY_COLOR 
+                            else PictureBookUiConstants.PAPER_BACKGROUND
+                        )
+                        .clickable { onPlaybackSpeedChange(speed) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "${speed}x",
+                        fontSize = 12.sp,
+                        color = if (isSelected) Color.White else PictureBookUiConstants.TEXT_COLOR,
+                        fontFamily = FontFamily.Cursive
+                    )
                 }
             }
         }
-        
-        // 当前播放速度显示
-        Text(
-            text = "当前速度: ${playbackSpeed}x",
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(top = 8.dp)
-        )
     }
 }

@@ -56,7 +56,7 @@ import java.util.Locale
 @Composable
 fun MediaResourceListScreen(
     resources: List<MediaResource>,
-    onResourceClick: (MediaResource) -> Unit,
+    onResourceClick: (MediaResource, List<MediaResource>) -> Unit,
     onToggleFavorite: (MediaResource) -> Unit
 ) {
     // 状态管理
@@ -164,7 +164,7 @@ fun MediaResourceListScreen(
                 items(filteredResources) {
                     MediaResourceItem(
                         resource = it,
-                        onClick = { onResourceClick(it) },
+                        onClick = { onResourceClick(it, filteredResources) },
                         onToggleFavorite = onToggleFavorite
                     )
                 }

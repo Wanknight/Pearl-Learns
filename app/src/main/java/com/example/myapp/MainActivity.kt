@@ -1,6 +1,9 @@
 package com.example.myapp
 
+import android.Manifest
 import android.os.Bundle
+import android.os.Build
+import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +34,10 @@ import com.example.myapp.database.DatabaseInitializer
 import com.example.myapp.media.ui.AudioPlayerScreen
 import com.example.myapp.media.ui.MediaResourceListScreen
 import com.example.myapp.media.ui.VideoPlayerScreen
+import com.example.myapp.media.ui.MiniPlayerBar
+import com.example.myapp.media.ui.PlaybackQueueDialog
+import com.example.myapp.media.viewmodel.PlaybackUiState
+import com.example.myapp.media.viewmodel.PlaybackMode
 import com.example.myapp.database.WeekPlan
 import com.example.myapp.media.repository.MediaResourceRepository
 import com.example.myapp.media.service.MediaPlayerService
@@ -49,6 +56,11 @@ import com.example.myapp.ui.theme.EnglishLearningAppTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalContext
+import com.example.myapp.notifications.DailyCourseReminderScheduler
 
 // 导航路由常量
 const val ROUTE_MAIN = "main"
@@ -65,6 +77,13 @@ const val ARG_WEEK_PLAN = "week_plan"
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
+            }
+        }
         
         // 初始化数据库，添加默认数据
         DatabaseInitializer.initializeDatabase(this)
@@ -114,174 +133,215 @@ class MainActivity : ComponentActivity() {
                 // 使用绘本风背景
                 PictureBookBackground {
                     val navController = rememberNavController()
-                    NavHost(
-                        navController = navController,
-                        startDestination = ROUTE_MAIN
-                    ) {
-                        composable(ROUTE_MAIN) {
-                            MainScreen(navController)
-                        }
-                        composable(ROUTE_TPR_WEEK_PLANS) {
-                            // 收集周计划数据
-                            val weekPlans by tprViewModel.weekPlans.collectAsState()
-                            var selectedWeekPlan by remember { mutableStateOf<WeekPlan?>(null) }
-                            WeekPlanListScreen(
-                                weekPlans = weekPlans,
-                                selectedWeekPlan = selectedWeekPlan,
-                                onWeekPlanClick = { weekPlan ->
-                                    selectedWeekPlan = weekPlan
-                                },
-                                onStartWeek = { weekPlan ->
-                                    // 导航到周详细学习页面
-                                    Log.d("MainActivity", "Start week plan: ${weekPlan.weekNumber}")
-                                    navController.navigate(ROUTE_WEEK_LEARNING)
-                                    selectedWeekPlan = null
-                                },
-                                onCloseDialog = {
-                                    selectedWeekPlan = null
-                                }
-                            )
-                        }
-                        
-                        composable(ROUTE_WEEK_LEARNING) {
-                            // 学习周计划页面
-                            WeekLearningScreen()
-                        }
-                        composable(ROUTE_MEDIA_RESOURCES) {
-                            // 收集媒体资源数据
-                            val mediaResources by mediaResourceViewModel.mediaResources.collectAsState()
-                            MediaResourceListScreen(
-                                resources = mediaResources,
-                                onResourceClick = { mediaResource ->
-                                    // 导航到媒体播放器，传递媒体资源信息
-                                    Log.d("MainActivity", "Media resource clicked: ${mediaResource.name}")
-                                    // 直接传递完整的MediaResource对象到ViewModel，避免复杂的序列化
-                                    mediaPlayerViewModel.playMediaFromResource(mediaResource)
-                                    // 导航到播放页面
-                                    navController.navigate(ROUTE_MEDIA_PLAYER)
-                                },
-                                onToggleFavorite = { mediaResource ->
-                                    mediaResourceViewModel.toggleFavorite(mediaResource)
-                                }
-                            )
-                        }
-                        composable(ROUTE_DAILY_PLAN_DETAIL) {
-                            // 每日计划详情页面
-                            // 这里需要从ViewModel获取实际数据
-                            Text("每日计划详情页面")
-                        }
-                        composable(ROUTE_MEDIA_PLAYER) { 
-                            // 收集媒体播放器状态
-                            val isPlaying by mediaPlayerViewModel.isPlaying.collectAsState()
-                            val currentPosition by mediaPlayerViewModel.currentPosition.collectAsState()
-                            val duration by mediaPlayerViewModel.duration.collectAsState()
-                            val playbackSpeed by mediaPlayerViewModel.playbackSpeed.collectAsState()
-                            val currentMediaResource by mediaPlayerViewModel.currentMediaResource.collectAsState()
-                            val isLoading by mediaPlayerViewModel.isLoading.collectAsState()
-                            val error by mediaPlayerViewModel.error.collectAsState()
-                            
-                            // 获取ExoPlayer实例
-                            val player = mediaPlayerViewModel.getPlayer()
-                            
-                            // 获取当前播放的媒体资源
-                            val mediaResource = currentMediaResource
-                            
-                            if (mediaResource != null) {
-                                // 根据媒体类型选择不同的播放页面
-                                when (mediaResource.type) {
-                                    MediaResource.Type.VIDEO -> {
-                                        // 视频播放页面
-                                        VideoPlayerScreen(
-                                            title = mediaResource.name,
-                                            isPlaying = isPlaying,
-                                            isLoading = isLoading,
-                                            errorMessage = error,
-                                            currentPosition = currentPosition,
-                                            duration = duration,
-                                            playbackSpeed = playbackSpeed,
-                                            volume = 1.0f,
-                                            player = player,
-                                            onPlayPause = {
-                                                mediaPlayerViewModel.togglePlayPause()
-                                            },
-                                            onStop = {
-                                                mediaPlayerViewModel.stopPlayback()
-                                            },
-                                            onSeekForward = {
-                                                mediaPlayerViewModel.seekForward(10000) // 快进10秒
-                                            },
-                                            onSeekBackward = {
-                                                mediaPlayerViewModel.seekBackward(10000) // 快退10秒
-                                            },
-                                            onSeek = { progress ->
-                                                // 处理进度条拖动
-                                                val newPosition = (progress * duration).toLong()
-                                                mediaPlayerService.seekTo(newPosition)
-                                            },
-                                            onVolumeChange = { volume ->
-                                                mediaPlayerViewModel.setVolume(volume)
-                                            },
-                                            onPlaybackSpeedChange = { speed ->
-                                                mediaPlayerViewModel.setPlaybackSpeed(speed)
-                                            }
-                                        )
-                                    }
-                                    MediaResource.Type.AUDIO -> {
-                                        // 音频播放页面
-                                        AudioPlayerScreen(
-                                            title = mediaResource.name,
-                                            isPlaying = isPlaying,
-                                            isLoading = isLoading,
-                                            errorMessage = error,
-                                            currentPosition = currentPosition,
-                                            duration = duration,
-                                            playbackSpeed = playbackSpeed,
-                                            volume = 1.0f,
-                                            onPlayPause = {
-                                                mediaPlayerViewModel.togglePlayPause()
-                                            },
-                                            onStop = {
-                                                mediaPlayerViewModel.stopPlayback()
-                                            },
-                                            onSeekForward = {
-                                                mediaPlayerViewModel.seekForward(10000) // 快进10秒
-                                            },
-                                            onSeekBackward = {
-                                                mediaPlayerViewModel.seekBackward(10000) // 快退10秒
-                                            },
-                                            onSeek = { progress ->
-                                                // 处理进度条拖动
-                                                val newPosition = (progress * duration).toLong()
-                                                mediaPlayerService.seekTo(newPosition)
-                                            },
-                                            onVolumeChange = { volume ->
-                                                mediaPlayerViewModel.setVolume(volume)
-                                            },
-                                            onPlaybackSpeedChange = { speed ->
-                                                mediaPlayerViewModel.setPlaybackSpeed(speed)
-                                            }
-                                        )
-                                    }
+                    val uiState by mediaPlayerViewModel.uiState.collectAsState()
+                    val currentMediaResource by mediaPlayerViewModel.currentMediaResource.collectAsState()
+                    val isPlaying by mediaPlayerViewModel.isPlaying.collectAsState()
+                    val playbackQueue by mediaPlayerViewModel.playbackQueue.collectAsState()
+                    val playbackMode by mediaPlayerViewModel.playbackMode.collectAsState()
+                    var isPlaybackQueueDialogVisible by remember { mutableStateOf(false) }
 
-                                }
-                            } else {
-                                // 如果没有媒体资源，显示错误信息
-                                Column(
-                                    modifier = Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.Center,
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text("未选择媒体资源")
-                                    PictureBookButton(
-                                        text = "返回资源列表",
-                                        onClick = {
-                                            navController.popBackStack()
-                                        },
-                                        modifier = Modifier.padding(top = 16.dp)
-                                    )
+                    androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
+                        NavHost(
+                            navController = navController,
+                            startDestination = ROUTE_MAIN
+                        ) {
+                            composable(ROUTE_MAIN) {
+                                MainScreen(navController)
+                            }
+                            composable(ROUTE_TPR_WEEK_PLANS) {
+                                // 收集周计划数据
+                                val weekPlans by tprViewModel.weekPlans.collectAsState()
+                                var selectedWeekPlan by remember { mutableStateOf<WeekPlan?>(null) }
+                                WeekPlanListScreen(
+                                    weekPlans = weekPlans,
+                                    selectedWeekPlan = selectedWeekPlan,
+                                    onWeekPlanClick = { weekPlan ->
+                                        selectedWeekPlan = weekPlan
+                                    },
+                                    onStartWeek = { weekPlan ->
+                                        // 导航到周详细学习页面
+                                        Log.d("MainActivity", "Start week plan: ${weekPlan.weekNumber}")
+                                        navController.navigate(ROUTE_WEEK_LEARNING)
+                                        selectedWeekPlan = null
+                                    },
+                                    onCloseDialog = {
+                                        selectedWeekPlan = null
+                                    }
+                                )
+                            }
+                            
+                            composable(ROUTE_WEEK_LEARNING) {
+                                // 学习周计划页面
+                                WeekLearningScreen()
+                            }
+                            composable(ROUTE_MEDIA_RESOURCES) {
+                                // 收集媒体资源数据
+                                val mediaResources by mediaResourceViewModel.mediaResources.collectAsState()
+                                MediaResourceListScreen(
+                                    resources = mediaResources,
+                                    onResourceClick = { mediaResource, currentList ->
+                                        // 导航到媒体播放器，传递媒体资源信息
+                                        Log.d("MainActivity", "Media resource clicked: ${mediaResource.name}")
+                                        // 直接传递完整的MediaResource对象到ViewModel，避免复杂的序列化
+                                        mediaPlayerViewModel.playFromList(currentList, mediaResource)
+                                        // 导航到播放页面
+                                        navController.navigate(ROUTE_MEDIA_PLAYER)
+                                    },
+                                    onToggleFavorite = { mediaResource ->
+                                        mediaResourceViewModel.toggleFavorite(mediaResource)
+                                    }
+                                )
+                            }
+                            composable(ROUTE_DAILY_PLAN_DETAIL) {
+                                // 每日计划详情页面
+                                // 这里需要从ViewModel获取实际数据
+                                Text("每日计划详情页面")
+                            }
+                            composable(ROUTE_MEDIA_PLAYER) { 
+                                // 收集媒体播放器状态
+                                val isPlayingLocal by mediaPlayerViewModel.isPlaying.collectAsState()
+                                val currentPosition by mediaPlayerViewModel.currentPosition.collectAsState()
+                                val duration by mediaPlayerViewModel.duration.collectAsState()
+                                val playbackSpeed by mediaPlayerViewModel.playbackSpeed.collectAsState()
+                                val volume by mediaPlayerViewModel.volume.collectAsState()
+                                val currentMediaResourceLocal by mediaPlayerViewModel.currentMediaResource.collectAsState()
+                                val isLoading by mediaPlayerViewModel.isLoading.collectAsState()
+                                val error by mediaPlayerViewModel.error.collectAsState()
+                                val timedText by mediaPlayerViewModel.timedText.collectAsState()
+                                
+                                // 获取ExoPlayer实例
+                                val player = mediaPlayerViewModel.getPlayer()
+                                
+                                // 获取当前播放的媒体资源
+                                val mediaResource = currentMediaResourceLocal
+                                
+                                if (mediaResource != null) {
+                                    // 根据媒体类型选择不同的播放页面
+                                    when (mediaResource.type) {
+                                        MediaResource.Type.VIDEO -> {
+                                            // 视频播放页面
+                                            VideoPlayerScreen(
+                                                title = mediaResource.name,
+                                                timedText = timedText,
+                                                isPlaying = isPlayingLocal,
+                                                isLoading = isLoading,
+                                                errorMessage = error,
+                                                currentPosition = currentPosition,
+                                                duration = duration,
+                                                playbackSpeed = playbackSpeed,
+                                                volume = volume,
+                                                player = player,
+                                                onPlayPause = {
+                                                    mediaPlayerViewModel.togglePlayPause()
+                                                },
+                                                onStop = {
+                                                    mediaPlayerViewModel.stopAndReset()
+                                                },
+                                                onNext = { mediaPlayerViewModel.playNext() },
+                                                onPrevious = { mediaPlayerViewModel.playPrevious() },
+                                                onSeek = { progress ->
+                                                    // 处理进度条拖动
+                                                    val newPosition = (progress * duration).toLong()
+                                                    mediaPlayerService.seekTo(newPosition)
+                                                },
+                                                onVolumeChange = { newVolume ->
+                                                    mediaPlayerViewModel.setVolume(newVolume)
+                                                },
+                                                onPlaybackSpeedChange = { speed ->
+                                                    mediaPlayerViewModel.setPlaybackSpeed(speed)
+                                                },
+                                                playbackMode = playbackMode,
+                                                onTogglePlaybackMode = { mediaPlayerViewModel.togglePlaybackMode() },
+                                                onShowPlaylist = { isPlaybackQueueDialogVisible = true },
+                                                onBack = {
+                                                    mediaPlayerViewModel.minimizePlayer()
+                                                    navController.popBackStack()
+                                                }
+                                            )
+                                        }
+                                        MediaResource.Type.AUDIO -> {
+                                            // 音频播放页面
+                                            AudioPlayerScreen(
+                                                title = mediaResource.name,
+                                                timedText = timedText,
+                                                isPlaying = isPlayingLocal,
+                                                isLoading = isLoading,
+                                                errorMessage = error,
+                                                currentPosition = currentPosition,
+                                                duration = duration,
+                                                playbackSpeed = playbackSpeed,
+                                                volume = volume,
+                                                onPlayPause = {
+                                                    mediaPlayerViewModel.togglePlayPause()
+                                                },
+                                                onStop = {
+                                                    mediaPlayerViewModel.stopAndReset()
+                                                },
+                                                onNext = { mediaPlayerViewModel.playNext() },
+                                                onPrevious = { mediaPlayerViewModel.playPrevious() },
+                                                onSeek = { progress ->
+                                                    // 处理进度条拖动
+                                                    val newPosition = (progress * duration).toLong()
+                                                    mediaPlayerService.seekTo(newPosition)
+                                                },
+                                                onVolumeChange = { newVolume ->
+                                                    mediaPlayerViewModel.setVolume(newVolume)
+                                                },
+                                                onPlaybackSpeedChange = { speed ->
+                                                    mediaPlayerViewModel.setPlaybackSpeed(speed)
+                                                },
+                                                playbackMode = playbackMode,
+                                                onTogglePlaybackMode = { mediaPlayerViewModel.togglePlaybackMode() },
+                                                onShowPlaylist = { isPlaybackQueueDialogVisible = true },
+                                                onBack = {
+                                                    mediaPlayerViewModel.minimizePlayer()
+                                                    navController.popBackStack()
+                                                }
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    // 如果没有媒体资源，显示错误信息
+                                    Column(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalArrangement = Arrangement.Center,
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text("未选择媒体资源")
+                                        PictureBookButton(
+                                            text = "返回",
+                                            onClick = { navController.popBackStack() }
+                                        )
+                                    }
                                 }
                             }
                         }
+
+                        // 迷你播放条 - 仅在非详情页且有资源播放时显示
+                        MiniPlayerBar(
+                            isVisible = uiState == PlaybackUiState.MINI,
+                            resource = currentMediaResource,
+                            isPlaying = isPlaying,
+                            onTogglePlayPause = { mediaPlayerViewModel.togglePlayPause() },
+                            onClick = { 
+                                mediaPlayerViewModel.expandPlayer()
+                                navController.navigate(ROUTE_MEDIA_PLAYER)
+                            },
+                            playbackMode = playbackMode,
+                            onTogglePlaybackMode = { mediaPlayerViewModel.togglePlaybackMode() },
+                            onShowPlaylist = { isPlaybackQueueDialogVisible = true },
+                            onNext = { mediaPlayerViewModel.playNext() },
+                            onPrevious = { mediaPlayerViewModel.playPrevious() },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                        )
+
+                        PlaybackQueueDialog(
+                            isVisible = isPlaybackQueueDialogVisible,
+                            queue = playbackQueue,
+                            onDismiss = { isPlaybackQueueDialogVisible = false },
+                            onSelectIndex = { mediaPlayerViewModel.playAt(it) }
+                        )
                     }
                 }
             }
@@ -326,6 +386,9 @@ class MediaResourceViewModelFactory(
  */
 @Composable
 fun MainScreen(navController: NavHostController) {
+    val context = LocalContext.current
+    var dailyEnabled by remember { mutableStateOf(DailyCourseReminderScheduler.isEnabled(context)) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -359,6 +422,23 @@ fun MainScreen(navController: NavHostController) {
             iconPainter = painterResource(id = R.drawable.ic_media_resources),
             bgColor = PictureBookUiConstants.SECONDARY_COLOR,
             modifier = Modifier.width(200.dp)
+        )
+
+        PictureBookButton(
+            text = if (dailyEnabled) stringResource(id = R.string.daily_course_toggle_disable) else stringResource(id = R.string.daily_course_toggle_enable),
+            onClick = {
+                if (dailyEnabled) {
+                    DailyCourseReminderScheduler.disable(context)
+                } else {
+                    DailyCourseReminderScheduler.enable(context)
+                }
+                dailyEnabled = !dailyEnabled
+            },
+            iconPainter = painterResource(id = R.drawable.ic_daily_plan),
+            bgColor = PictureBookUiConstants.PRIMARY_COLOR,
+            modifier = Modifier
+                .width(200.dp)
+                .padding(top = 16.dp)
         )
     }
 }

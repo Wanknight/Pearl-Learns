@@ -50,14 +50,14 @@ class MediaNavigationTest {
         )
 
         var receivedResource: MediaResource? = null
-        val onResourceClick: (MediaResource) -> Unit = {
-            receivedResource = it
-        }
 
         composeTestRule.setContent {
             MediaResourceListScreen(
                 resources = testResources,
-                onResourceClick = onResourceClick
+                onResourceClick = { mediaResource, _ ->
+                    receivedResource = mediaResource
+                },
+                onToggleFavorite = {}
             )
         }
 
