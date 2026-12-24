@@ -7,6 +7,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.example.myapp.model.MediaResource
+import com.example.myapp.tpr.config.Stage1WeekSeeds
+import com.example.myapp.tpr.mapping.TprClipMapping
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -18,10 +20,14 @@ import kotlinx.coroutines.withContext
 class DatabaseInitializer {
     companion object {
         private const val TAG = "DatabaseInitializer"
+        private const val CURRICULUM_SEED_VERSION = 3
         private val mutex = Mutex()
+        private val callbackLock = Any()
+        @Volatile
         private var isInitialized = false
+        @Volatile
         private var isInitializing = false
-        private var initializationCallbacks = mutableListOf<() -> Unit>()
+        private val initializationCallbacks = mutableListOf<() -> Unit>()
         
         /**
          * 初始化数据库，添加默认数据
@@ -40,48 +46,43 @@ class DatabaseInitializer {
                         Log.d(TAG, "Starting database initialization")
                         
                         val database = AppDatabase.getInstance(context)
+
+                        // 0. 幂等初始化默认学科与阶段（支持多学科路线扩展）
+                        ensureDefaultSubjectsAndStages(database)
                         
-                        // 1. 初始化周计划数据
+                        // 1. 初始化/校准周计划数据（支持多阶段标准单元与增量校准）
                         Log.d(TAG, "Checking week plans...")
-                        val weekPlans = database.weekPlanDao().getAll()
-                        if (weekPlans.isEmpty()) {
-                            Log.d(TAG, "No week plans found, adding default week plans")
-                            insertDefaultWeekPlans(database)
-                            Log.d(TAG, "Default week plans added successfully")
-                        } else {
-                            Log.d(TAG, "Found ${weekPlans.size} existing week plans")
-                        }
-                        
-                        // 2. 初始化媒体资源数据
+                        syncCalibratedCurriculum(database, context)
+
+                        // 2. 初始化与补齐媒体资源数据
                         Log.d(TAG, "Checking media resources...")
-                        val mediaResources = database.mediaResourceDao().getAll()
-                        if (mediaResources.isEmpty()) {
-                            Log.d(TAG, "No media resources found, adding default media resources")
-                            insertDefaultMediaResources(database)
-                            Log.d(TAG, "Default media resources added successfully")
-                        } else {
-                            Log.d(TAG, "Found ${mediaResources.size} existing media resources")
-                        }
+                        ensureDefaultMediaResources(database)
                         
                         isInitialized = true
                         isInitializing = false
                         Log.d(TAG, "Database initialized successfully")
-                        
-                        // 通知所有回调
-                        withContext(Dispatchers.Main) {
-                            Log.d(TAG, "Notifying ${initializationCallbacks.size} initialization callbacks")
-                            initializationCallbacks.forEach { it() }
-                            initializationCallbacks.clear()
-                        }
+                    }
+                    // 在释放 mutex 后于主线程派发回调，避免与注册线程竞争锁
+                    val callbacksToRun = synchronized(callbackLock) {
+                        val copy = initializationCallbacks.toList()
+                        initializationCallbacks.clear()
+                        copy
+                    }
+                    withContext(Dispatchers.Main) {
+                        Log.d(TAG, "Notifying ${callbacksToRun.size} initialization callbacks")
+                        callbacksToRun.forEach { it() }
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to initialize database: ${e.message}", e)
                     isInitializing = false
-                    // 通知回调初始化失败
-                    withContext(Dispatchers.Main) {
-                        Log.d(TAG, "Notifying ${initializationCallbacks.size} initialization callbacks about failure")
-                        initializationCallbacks.forEach { it() }
+                    val callbacksToRun = synchronized(callbackLock) {
+                        val copy = initializationCallbacks.toList()
                         initializationCallbacks.clear()
+                        copy
+                    }
+                    withContext(Dispatchers.Main) {
+                        Log.d(TAG, "Notifying ${callbacksToRun.size} initialization callbacks about failure")
+                        callbacksToRun.forEach { it() }
                     }
                 }
             }
@@ -96,664 +97,446 @@ class DatabaseInitializer {
          * 注册初始化完成回调
          */
         fun registerInitializationCallback(callback: () -> Unit) {
-            CoroutineScope(Dispatchers.Main).launch {
-                mutex.withLock {
-                    if (isInitialized) {
-                        // 数据库已经初始化，立即执行回调
-                        callback()
-                    } else {
-                        // 数据库未初始化，添加到回调列表
-                        initializationCallbacks.add(callback)
-                    }
+            val shouldRunImmediately = synchronized(callbackLock) {
+                if (isInitialized) {
+                    true
+                } else {
+                    initializationCallbacks.add(callback)
+                    false
+                }
+            }
+            if (shouldRunImmediately) {
+                CoroutineScope(Dispatchers.Main).launch {
+                    callback()
                 }
             }
         }
         
         /**
+         * 幂等初始化默认学科与能力阶段
+         */
+        private suspend fun ensureDefaultSubjectsAndStages(database: AppDatabase) {
+            val subjectDao = database.subjectDao()
+            if (subjectDao.getById("english_tpr") == null) {
+                subjectDao.insert(
+                    SubjectEntity(
+                        subjectId = "english_tpr",
+                        name = "英语启蒙 · TPR",
+                        description = "基于TPR全身反应法的儿童英语启蒙路线",
+                        iconKey = "english",
+                        isEnabled = true,
+                        sortOrder = 0
+                    )
+                )
+            }
+
+            val stageDao = database.stageDao()
+            val existingStages = stageDao.getBySubjectSync("english_tpr")
+            if (existingStages.isEmpty()) {
+                stageDao.insertAll(
+                    listOf(
+                        StageEntity("S1", "english_tpr", "萌芽期", 1, "VIDEO_ASSISTED", 12, 18, "一首一单元 · 建立英语指令与身体动作条件反射"),
+                        StageEntity("S2", "english_tpr", "联动期", 2, "AUDIO_FIRST", 18, 24, "脱离视频辅助，听组合指令与反义词即反应"),
+                        StageEntity("S3", "english_tpr", "爆发期", 3, "INTERACTIVE", 25, 36, "角色扮演、动物拟声与数量倒数主动开口"),
+                        StageEntity("S4", "english_tpr", "表达期", 4, "INTERACTIVE", 37, 48, "多指令组合、自主跟唱与日常句型表达")
+                    )
+                )
+            } else {
+                val s3 = existingStages.firstOrNull { it.stageId == "S3" }
+                val s4 = existingStages.firstOrNull { it.stageId == "S4" }
+                if (s3 != null && s3.name != "爆发期") {
+                    stageDao.insertAll(
+                        listOfNotNull(
+                            s3.copy(name = "爆发期", ageRangeMinMonths = 25, ageRangeMaxMonths = 36, entryCriteria = "角色扮演、动物拟声与数量倒数主动开口"),
+                            s4?.copy(name = "表达期", ageRangeMinMonths = 37, ageRangeMaxMonths = 48, entryCriteria = "多指令组合、自主跟唱与日常句型表达")
+                        )
+                    )
+                }
+            }
+        }
+
+        private suspend fun syncCalibratedCurriculum(database: AppDatabase, context: Context) {
+            val prefs = com.example.myapp.utils.UserPreferences.getInstance(context)
+            val weekPlanDao = database.weekPlanDao()
+            val dailyPlanDao = database.dailyPlanDao()
+            val existingAll = weekPlanDao.getAll()
+
+            if (existingAll.isEmpty()) {
+                insertDefaultWeekPlans(database)
+                prefs.curriculumSeedVersion = CURRICULUM_SEED_VERSION
+                return
+            }
+
+            if (prefs.curriculumSeedVersion >= CURRICULUM_SEED_VERSION) {
+                return
+            }
+
+            for (seed in Stage1WeekSeeds.allSeedWeeks) {
+                val existing = weekPlanDao.getBySubjectStageAndWeekNumber("english_tpr", seed.stageId, seed.weekNumber)
+                if (existing == null) {
+                    val weekId = weekPlanDao.insert(
+                        WeekPlan(
+                            subjectId = "english_tpr",
+                            stageId = seed.stageId,
+                            weekNumber = seed.weekNumber,
+                            title = seed.title,
+                            coreGoal = seed.coreGoal,
+                            coreVocabulary = seed.coreVocabulary.joinToString(", "),
+                            coreSong = seed.coreSong,
+                            isLocked = seed.isLocked
+                        )
+                    )
+                    dailyPlanDao.insertAll(
+                        seed.dailyPlans.map { day ->
+                            DailyPlan(
+                                weekPlanId = weekId,
+                                dayNumber = day.dayNumber,
+                                content = day.content,
+                                isKeyDay = day.isKeyDay,
+                                canSkip = day.canSkip
+                            )
+                        }
+                    )
+                } else {
+                    weekPlanDao.update(
+                        existing.copy(
+                            title = seed.title,
+                            coreGoal = seed.coreGoal,
+                            coreVocabulary = seed.coreVocabulary.joinToString(", "),
+                            coreSong = seed.coreSong,
+                            isLocked = if (seed.weekNumber == 1 && !seed.isLocked) false else existing.isLocked
+                        )
+                    )
+                    val progress = database.learningProgressDao().getByWeekPlanId(existing.id)
+                    val existingDays = dailyPlanDao.getByWeekPlanId(existing.id)
+                    if (progress.isEmpty()) {
+                        for (daySeed in seed.dailyPlans) {
+                            val matchDay = existingDays.firstOrNull { it.dayNumber == daySeed.dayNumber }
+                            if (matchDay != null) {
+                                dailyPlanDao.update(
+                                    matchDay.copy(
+                                        content = daySeed.content,
+                                        isKeyDay = daySeed.isKeyDay,
+                                        canSkip = daySeed.canSkip
+                                    )
+                                )
+                                database.dailyPlanMediaDao().deleteByDailyPlanId(matchDay.id)
+                            } else {
+                                dailyPlanDao.insert(
+                                    DailyPlan(
+                                        weekPlanId = existing.id,
+                                        dayNumber = daySeed.dayNumber,
+                                        content = daySeed.content,
+                                        isKeyDay = daySeed.isKeyDay,
+                                        canSkip = daySeed.canSkip
+                                    )
+                                )
+                            }
+                        }
+                    } else {
+                        // 已有学习进度的周：保留已打卡记录，仅无损补齐缺失的天数（如 7 天升 10 天）
+                        for (daySeed in seed.dailyPlans) {
+                            val matchDay = existingDays.firstOrNull { it.dayNumber == daySeed.dayNumber }
+                            if (matchDay == null) {
+                                dailyPlanDao.insert(
+                                    DailyPlan(
+                                        weekPlanId = existing.id,
+                                        dayNumber = daySeed.dayNumber,
+                                        content = daySeed.content,
+                                        isKeyDay = daySeed.isKeyDay,
+                                        canSkip = daySeed.canSkip
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            prefs.curriculumSeedVersion = CURRICULUM_SEED_VERSION
+        }
+
+        /**
          * 添加默认周计划数据
          */
         private suspend fun insertDefaultWeekPlans(database: AppDatabase) {
-            val weekPlans = listOf(
-                WeekPlan(
-                    weekNumber = 1,
-                    coreGoal = "学习基础身体部位词汇和动作",
-                    coreVocabulary = "head, shoulders, knees, toes, eyes, ears, mouth, nose",
-                    coreSong = "Head, Shoulders, Knees and Toes",
-                    isLocked = false // 第一周默认解锁
-                ),
-                WeekPlan(
-                    weekNumber = 2,
-                    coreGoal = "学习基础动作词汇",
-                    coreVocabulary = "clap, wave, stomp, jump, run, walk, sit, stand",
-                    coreSong = "If You're Happy and You Know It",
-                    isLocked = true
-                ),
-                WeekPlan(
-                    weekNumber = 3,
-                    coreGoal = "学习日常场景词汇",
-                    coreVocabulary = "eat, drink, sleep, play, read, write, draw, sing",
-                    coreSong = "I Like to Move It",
-                    isLocked = true
-                ),
-                WeekPlan(
-                    weekNumber = 4,
-                    coreGoal = "学习家庭和朋友词汇",
-                    coreVocabulary = "mom, dad, brother, sister, friend, teacher",
-                    coreSong = "The More We Get Together",
-                    isLocked = true
-                ),
-                WeekPlan(
-                    weekNumber = 5,
-                    coreGoal = "学习食物和饮料词汇",
-                    coreVocabulary = "apple, banana, cake, milk, juice, water",
-                    coreSong = "Apples and Bananas",
-                    isLocked = true
+            val weekPlanIds = Stage1WeekSeeds.allSeedWeeks.map { seed ->
+                database.weekPlanDao().insert(
+                    WeekPlan(
+                        subjectId = "english_tpr",
+                        stageId = seed.stageId,
+                        weekNumber = seed.weekNumber,
+                        title = seed.title,
+                        coreGoal = seed.coreGoal,
+                        coreVocabulary = seed.coreVocabulary.joinToString(", "),
+                        coreSong = seed.coreSong,
+                        isLocked = seed.isLocked
+                    )
                 )
-            )
-            
-            // 插入周计划
-            weekPlans.forEach { database.weekPlanDao().insert(it) }
-            
-            // 添加每周的每日计划
-            insertDailyPlansForWeek1(database)
-            insertDailyPlansForWeek2(database)
-        }
-        
-        /**
-         * 添加第一周的每日计划
-         */
-        private suspend fun insertDailyPlansForWeek1(database: AppDatabase) {
-            val weekPlanId = database.weekPlanDao().getByWeekNumber(1)?.id ?: return
-            
-            val dailyPlans = listOf(
-                DailyPlan(
-                    weekPlanId = weekPlanId,
-                    dayNumber = 1,
-                    content = "学习head, shoulders, knees, toes四个身体部位词汇和相应动作",
-                    isKeyDay = true,
-                    canSkip = false
-                ),
-                DailyPlan(
-                    weekPlanId = weekPlanId,
-                    dayNumber = 2,
-                    content = "学习eyes, ears, mouth, nose四个面部特征词汇和相应动作",
-                    isKeyDay = true,
-                    canSkip = false
-                ),
-                DailyPlan(
-                    weekPlanId = weekPlanId,
-                    dayNumber = 3,
-                    content = "复习所有身体部位词汇，进行TPR动作练习",
-                    isKeyDay = false,
-                    canSkip = true
-                ),
-                DailyPlan(
-                    weekPlanId = weekPlanId,
-                    dayNumber = 4,
-                    content = "通过游戏巩固身体部位词汇和动作",
-                    isKeyDay = false,
-                    canSkip = true
-                ),
-                DailyPlan(
-                    weekPlanId = weekPlanId,
-                    dayNumber = 5,
-                    content = "综合练习身体部位词汇，进行简单的对话练习",
-                    isKeyDay = true,
-                    canSkip = false
+            }
+
+            Stage1WeekSeeds.allSeedWeeks.zip(weekPlanIds).forEach { (weekSeed, weekPlanId) ->
+                database.dailyPlanDao().insertAll(
+                    weekSeed.dailyPlans.map { day ->
+                        DailyPlan(
+                            weekPlanId = weekPlanId,
+                            dayNumber = day.dayNumber,
+                            content = day.content,
+                            isKeyDay = day.isKeyDay,
+                            canSkip = day.canSkip
+                        )
+                    }
                 )
-            )
-            
-            dailyPlans.forEach { database.dailyPlanDao().insert(it) }
-        }
-        
-        /**
-         * 添加第二周的每日计划
-         */
-        private suspend fun insertDailyPlansForWeek2(database: AppDatabase) {
-            val weekPlanId = database.weekPlanDao().getByWeekNumber(2)?.id ?: return
-            
-            val dailyPlans = listOf(
-                DailyPlan(
-                    weekPlanId = weekPlanId,
-                    dayNumber = 1,
-                    content = "学习clap, wave, stomp, jump四个基础动作词汇",
-                    isKeyDay = true,
-                    canSkip = false
-                ),
-                DailyPlan(
-                    weekPlanId = weekPlanId,
-                    dayNumber = 2,
-                    content = "学习run, walk, sit, stand四个基础动作词汇",
-                    isKeyDay = true,
-                    canSkip = false
-                ),
-                DailyPlan(
-                    weekPlanId = weekPlanId,
-                    dayNumber = 3,
-                    content = "复习所有动作词汇，进行TPR动作练习",
-                    isKeyDay = false,
-                    canSkip = true
-                ),
-                DailyPlan(
-                    weekPlanId = weekPlanId,
-                    dayNumber = 4,
-                    content = "通过游戏巩固动作词汇和动作",
-                    isKeyDay = false,
-                    canSkip = true
-                ),
-                DailyPlan(
-                    weekPlanId = weekPlanId,
-                    dayNumber = 5,
-                    content = "综合练习动作词汇，进行简单的对话练习",
-                    isKeyDay = true,
-                    canSkip = false
-                )
-            )
-            
-            dailyPlans.forEach { database.dailyPlanDao().insert(it) }
+            }
         }
         
         /**
          * 添加默认媒体资源数据
          */
-        private suspend fun insertDefaultMediaResources(database: AppDatabase) {
-            // 定义所有音视频资源
+        private suspend fun ensureDefaultMediaResources(database: AppDatabase) {
             val mediaResources = listOf(
-                // 萌芽期 - 音频
-                MediaResource(
-                    id = "bud_011_audio",
-                    name = "011.Open Shut Them",
-                    type = MediaResource.Type.AUDIO,
-                    uri = "bud_011_open_shut_them.mp3",
-                    duration = 120,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "动作",
-                    stage = "萌芽期",
-                    isFavorite = false
-                ),
                 MediaResource(
                     id = "bud_013_audio",
                     name = "013.Head Shoulders Knees & Toes (Learn It)",
                     type = MediaResource.Type.AUDIO,
-                    uri = "bud_013_head_shoulders_knees_toes_learn_it.mp3",
-                    duration = 150,
+                    uri = "audio/萌芽期/013.Head Shoulders Knees & Toes (Learn It).mp3",
+                    duration = 71,
                     source = MediaResource.Source.ASSETS,
                     theme = "身体部位",
                     stage = "萌芽期",
-                    isFavorite = true
-                ),
-                MediaResource(
-                    id = "bud_014_audio",
-                    name = "014.Head Shoulders Knees & Toes (Sing It)",
-                    type = MediaResource.Type.AUDIO,
-                    uri = "bud_014_head_shoulders_knees_toes_sing_it.mp3",
-                    duration = 120,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "身体部位",
-                    stage = "萌芽期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "bud_023_audio",
-                    name = "023.One Little Finger",
-                    type = MediaResource.Type.AUDIO,
-                    uri = "bud_023_one_little_finger.mp3",
-                    duration = 180,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "身体部位",
-                    stage = "萌芽期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "bud_040_audio",
-                    name = "040.Put On Your Shoes",
-                    type = MediaResource.Type.AUDIO,
-                    uri = "bud_040_put_on_your_shoes.mp3",
-                    duration = 160,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "日常活动",
-                    stage = "萌芽期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "bud_061_audio",
-                    name = "061.Head Shoulders Knees & Toes (Speeding Up)",
-                    type = MediaResource.Type.AUDIO,
-                    uri = "bud_061_head_shoulders_knees_toes_speeding_up.mp3",
-                    duration = 180,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "身体部位",
-                    stage = "萌芽期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "bud_063_audio",
-                    name = "063.The Bath Song",
-                    type = MediaResource.Type.AUDIO,
-                    uri = "bud_063_the_bath_song.mp3",
-                    duration = 150,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "日常活动",
-                    stage = "萌芽期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "bud_065_audio",
-                    name = "065.Hello Hello! Can You Clap Your Hands",
-                    type = MediaResource.Type.AUDIO,
-                    uri = "bud_065_hello_hello_can_you_clap_your_hands.mp3",
-                    duration = 140,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "问候和动作",
-                    stage = "萌芽期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "bud_091_audio",
-                    name = "091.Walking Walking",
-                    type = MediaResource.Type.AUDIO,
-                    uri = "bud_091_walking_walking.mp3",
-                    duration = 130,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "动作",
-                    stage = "萌芽期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "bud_165_audio",
-                    name = "165.Open Shut Them #2",
-                    type = MediaResource.Type.AUDIO,
-                    uri = "bud_165_open_shut_them_2.mp3",
-                    duration = 120,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "动作",
-                    stage = "萌芽期",
-                    isFavorite = false
+                    isFavorite = true,
+                    lyricUri = "audio/萌芽期/013.Head Shoulders Knees & Toes (Learn It).vtt"
                 ),
                 MediaResource(
                     id = "bud_189_audio",
                     name = "189.Open Shut Them",
                     type = MediaResource.Type.AUDIO,
-                    uri = "bud_189_open_shut_them.mp3",
-                    duration = 125,
+                    uri = "audio/萌芽期/189.Open Shut Them.mp3",
+                    duration = 151,
                     source = MediaResource.Source.ASSETS,
                     theme = "动作",
                     stage = "萌芽期",
-                    isFavorite = false
+                    isFavorite = false,
+                    lyricUri = "audio/萌芽期/189.Open Shut Them.vtt"
                 ),
                 MediaResource(
-                    id = "bud_204_audio",
-                    name = "204.Open Shut Them #3",
+                    id = "bud_023_audio",
+                    name = "023.One Little Finger",
                     type = MediaResource.Type.AUDIO,
-                    uri = "bud_204_open_shut_them_3.mp3",
+                    uri = "audio/萌芽期/023.One Little Finger.mp3",
+                    duration = 180,
+                    source = MediaResource.Source.ASSETS,
+                    theme = "身体部位",
+                    stage = "萌芽期",
+                    isFavorite = false,
+                    lyricUri = "audio/萌芽期/023.One Little Finger.vtt"
+                ),
+                MediaResource(
+                    id = "bud_040_audio",
+                    name = "040.Put On Your Shoes",
+                    type = MediaResource.Type.AUDIO,
+                    uri = "audio/萌芽期/040.Put On Your Shoes.mp3",
+                    duration = 160,
+                    source = MediaResource.Source.ASSETS,
+                    theme = "日常活动",
+                    stage = "萌芽期",
+                    isFavorite = false,
+                    lyricUri = "audio/萌芽期/040.Put On Your Shoes.vtt"
+                ),
+                MediaResource(
+                    id = "bud_061_audio",
+                    name = "061.Head Shoulders Knees & Toes (Speeding Up)",
+                    type = MediaResource.Type.AUDIO,
+                    uri = "audio/萌芽期/061.Head Shoulders Knees & Toes (Speeding Up).mp3",
+                    duration = 180,
+                    source = MediaResource.Source.ASSETS,
+                    theme = "身体部位",
+                    stage = "萌芽期",
+                    isFavorite = true,
+                    lyricUri = "audio/萌芽期/061.Head Shoulders Knees & Toes (Speeding Up).vtt"
+                ),
+                MediaResource(
+                    id = "bud_063_audio",
+                    name = "063.The Bath Song",
+                    type = MediaResource.Type.AUDIO,
+                    uri = "audio/萌芽期/063.The Bath Song.mp3",
+                    duration = 150,
+                    source = MediaResource.Source.ASSETS,
+                    theme = "日常活动",
+                    stage = "萌芽期",
+                    isFavorite = false,
+                    lyricUri = "audio/萌芽期/063.The Bath Song.vtt"
+                ),
+                MediaResource(
+                    id = "bud_091_audio",
+                    name = "091.Walking Walking",
+                    type = MediaResource.Type.AUDIO,
+                    uri = "audio/萌芽期/091.Walking Walking.mp3",
                     duration = 130,
                     source = MediaResource.Source.ASSETS,
                     theme = "动作",
                     stage = "萌芽期",
-                    isFavorite = false
+                    isFavorite = false,
+                    lyricUri = "audio/萌芽期/091.Walking Walking.vtt"
                 ),
                 MediaResource(
                     id = "bud_209_audio",
                     name = "209.Open Shut Them #4",
                     type = MediaResource.Type.AUDIO,
-                    uri = "bud_209_open_shut_them_4.mp3",
-                    duration = 120,
+                    uri = "audio/联动期/209.Open Shut Them #4.mp3",
+                    duration = 136,
                     source = MediaResource.Source.ASSETS,
                     theme = "动作",
-                    stage = "萌芽期",
-                    isFavorite = false
+                    stage = "联动期",
+                    isFavorite = false,
+                    lyricUri = "audio/联动期/209.Open Shut Them #4.vtt"
                 ),
                 MediaResource(
                     id = "bud_213_audio",
                     name = "213.Hello Hello!",
                     type = MediaResource.Type.AUDIO,
-                    uri = "bud_213_hello_hello.mp3",
+                    uri = "audio/萌芽期/213.Hello Hello!.mp3",
                     duration = 115,
                     source = MediaResource.Source.ASSETS,
                     theme = "问候",
                     stage = "萌芽期",
-                    isFavorite = false
-                ),
-                
-                // 联动期 - 音频
-                MediaResource(
-                    id = "link_154_audio",
-                    name = "154.Follow Me",
-                    type = MediaResource.Type.AUDIO,
-                    uri = "link_154_follow_me.mp3",
-                    duration = 180,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "动作",
-                    stage = "联动期",
-                    isFavorite = false
-                ),
-                
-                // 爆发期 - 音频
-                MediaResource(
-                    id = "burst_001_audio",
-                    name = "001.Five Little Monkeys",
-                    type = MediaResource.Type.AUDIO,
-                    uri = "burst_001_five_little_monkeys.mp3",
-                    duration = 200,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "数字和动物",
-                    stage = "爆发期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "burst_016_audio",
-                    name = "016.Old MacDonald Had A Farm",
-                    type = MediaResource.Type.AUDIO,
-                    uri = "burst_016_old_macdonald_had_a_farm.mp3",
-                    duration = 220,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "动物和农场",
-                    stage = "爆发期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "burst_162_audio",
-                    name = "162.Old MacDonald Had A Farm (2018)",
-                    type = MediaResource.Type.AUDIO,
-                    uri = "burst_162_old_macdonald_had_a_farm_2018.mp3",
-                    duration = 230,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "动物和农场",
-                    stage = "爆发期",
-                    isFavorite = false
-                ),
-                
-                // 表达期 - 音频
-                MediaResource(
-                    id = "express_047_audio",
-                    name = "047.Skidamarink (Animated Version)",
-                    type = MediaResource.Type.AUDIO,
-                    uri = "express_047_skidamarink_animated_version.mp3",
-                    duration = 190,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "情感和友谊",
-                    stage = "表达期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "express_069_audio",
-                    name = "069.Make A Circle",
-                    type = MediaResource.Type.AUDIO,
-                    uri = "express_069_make_a_circle.mp3",
-                    duration = 170,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "动作和形状",
-                    stage = "表达期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "express_192_audio",
-                    name = "192.Skidamarink",
-                    type = MediaResource.Type.AUDIO,
-                    uri = "express_192_skidamarink.mp3",
-                    duration = 185,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "情感和友谊",
-                    stage = "表达期",
-                    isFavorite = false
-                ),
-                
-                // 萌芽期 - 视频
-                MediaResource(
-                    id = "bud_011_video",
-                    name = "011.Open Shut Them",
-                    type = MediaResource.Type.VIDEO,
-                    uri = "bud_011_open_shut_them.mp4",
-                    duration = 150,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "动作",
-                    stage = "萌芽期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "bud_013_video",
-                    name = "013.Head Shoulders Knees & Toes (Learn It)",
-                    type = MediaResource.Type.VIDEO,
-                    uri = "bud_013_head_shoulders_knees_toes_learn_it.mp4",
-                    duration = 180,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "身体部位",
-                    stage = "萌芽期",
-                    isFavorite = true
-                ),
-                MediaResource(
-                    id = "bud_014_video",
-                    name = "014.Head Shoulders Knees & Toes (Sing It)",
-                    type = MediaResource.Type.VIDEO,
-                    uri = "bud_014_head_shoulders_knees_toes_sing_it.mp4",
-                    duration = 150,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "身体部位",
-                    stage = "萌芽期",
-                    isFavorite = false
+                    isFavorite = false,
+                    lyricUri = "audio/萌芽期/213.Hello Hello!.vtt"
                 ),
                 MediaResource(
                     id = "bud_023_video",
                     name = "023.One Little Finger",
                     type = MediaResource.Type.VIDEO,
-                    uri = "bud_023_one_little_finger.mp4",
+                    uri = "video/萌芽期/023.One Little Finger.mp4",
                     duration = 210,
                     source = MediaResource.Source.ASSETS,
                     theme = "身体部位",
                     stage = "萌芽期",
-                    isFavorite = false
+                    isFavorite = false,
+                    subtitleUri = "video/萌芽期/023.One Little Finger.vtt"
                 ),
                 MediaResource(
                     id = "bud_040_video",
                     name = "040.Put On Your Shoes",
                     type = MediaResource.Type.VIDEO,
-                    uri = "bud_040_put_on_your_shoes.mp4",
+                    uri = "video/萌芽期/040.Put On Your Shoes.mp4",
                     duration = 190,
                     source = MediaResource.Source.ASSETS,
                     theme = "日常活动",
                     stage = "萌芽期",
-                    isFavorite = false
+                    isFavorite = false,
+                    subtitleUri = "video/萌芽期/040.Put On Your Shoes.vtt"
                 ),
                 MediaResource(
                     id = "bud_061_video",
                     name = "061.Head Shoulders Knees & Toes (Speeding Up)",
                     type = MediaResource.Type.VIDEO,
-                    uri = "bud_061_head_shoulders_knees_toes_speeding_up.mp4",
+                    uri = "video/萌芽期/061.Head Shoulders Knees & Toes (Speeding Up).mp4",
                     duration = 200,
                     source = MediaResource.Source.ASSETS,
                     theme = "身体部位",
                     stage = "萌芽期",
-                    isFavorite = false
+                    isFavorite = true,
+                    subtitleUri = "video/萌芽期/061.Head Shoulders Knees & Toes (Speeding Up).vtt"
                 ),
                 MediaResource(
                     id = "bud_063_video",
                     name = "063.The Bath Song",
                     type = MediaResource.Type.VIDEO,
-                    uri = "bud_063_the_bath_song.mp4",
+                    uri = "video/萌芽期/063.The Bath Song.mp4",
                     duration = 180,
                     source = MediaResource.Source.ASSETS,
                     theme = "日常活动",
                     stage = "萌芽期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "bud_065_video",
-                    name = "065.Hello Hello! Can You Clap Your Hands",
-                    type = MediaResource.Type.VIDEO,
-                    uri = "bud_065_hello_hello_can_you_clap_your_hands.mp4",
-                    duration = 170,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "问候和动作",
-                    stage = "萌芽期",
-                    isFavorite = false
+                    isFavorite = false,
+                    subtitleUri = "video/萌芽期/063.The Bath Song.vtt"
                 ),
                 MediaResource(
                     id = "bud_091_video",
                     name = "091.Walking Walking",
                     type = MediaResource.Type.VIDEO,
-                    uri = "bud_091_walking_walking.mp4",
+                    uri = "video/萌芽期/091.Walking Walking.mp4",
                     duration = 160,
                     source = MediaResource.Source.ASSETS,
                     theme = "动作",
                     stage = "萌芽期",
-                    isFavorite = false
+                    isFavorite = false,
+                    subtitleUri = "video/萌芽期/091.Walking Walking.vtt"
                 ),
                 MediaResource(
-                    id = "bud_165_video",
-                    name = "165.Open Shut Them #2",
+                    id = "bud_013_video",
+                    name = "013.Head Shoulders Knees & Toes (Learn It)",
                     type = MediaResource.Type.VIDEO,
-                    uri = "bud_165_open_shut_them_2.mp4",
-                    duration = 150,
+                    uri = "video/萌芽期/013.Head Shoulders Knees & Toes (Learn It).mp4",
+                    duration = 71,
                     source = MediaResource.Source.ASSETS,
-                    theme = "动作",
+                    theme = "身体部位",
                     stage = "萌芽期",
-                    isFavorite = false
+                    isFavorite = true,
+                    subtitleUri = "video/萌芽期/013.Head Shoulders Knees & Toes (Learn It).vtt"
                 ),
                 MediaResource(
                     id = "bud_189_video",
                     name = "189.Open Shut Them",
                     type = MediaResource.Type.VIDEO,
-                    uri = "bud_189_open_shut_them.mp4",
-                    duration = 155,
+                    uri = "video/萌芽期/189.Open Shut Them.mp4",
+                    duration = 151,
                     source = MediaResource.Source.ASSETS,
                     theme = "动作",
                     stage = "萌芽期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "bud_204_video",
-                    name = "204.Open Shut Them #3",
-                    type = MediaResource.Type.VIDEO,
-                    uri = "bud_204_open_shut_them_3.mp4",
-                    duration = 160,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "动作",
-                    stage = "萌芽期",
-                    isFavorite = false
+                    isFavorite = false,
+                    subtitleUri = "video/萌芽期/189.Open Shut Them.vtt"
                 ),
                 MediaResource(
                     id = "bud_209_video",
                     name = "209.Open Shut Them #4",
                     type = MediaResource.Type.VIDEO,
-                    uri = "bud_209_open_shut_them_4.mp4",
-                    duration = 150,
+                    uri = "video/联动期/209.Open Shut Them #4.mp4",
+                    duration = 136,
                     source = MediaResource.Source.ASSETS,
                     theme = "动作",
-                    stage = "萌芽期",
-                    isFavorite = false
+                    stage = "联动期",
+                    isFavorite = false,
+                    subtitleUri = "video/联动期/209.Open Shut Them #4.vtt"
                 ),
                 MediaResource(
                     id = "bud_213_video",
                     name = "213.Hello Hello!",
                     type = MediaResource.Type.VIDEO,
-                    uri = "bud_213_hello_hello.mp4",
+                    uri = "video/萌芽期/213.Hello Hello!.mp4",
                     duration = 145,
                     source = MediaResource.Source.ASSETS,
                     theme = "问候",
                     stage = "萌芽期",
-                    isFavorite = false
-                ),
-                
-                // 联动期 - 视频
-                MediaResource(
-                    id = "link_154_video",
-                    name = "154.Follow Me",
-                    type = MediaResource.Type.VIDEO,
-                    uri = "link_154_follow_me.mp4",
-                    duration = 210,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "动作",
-                    stage = "联动期",
-                    isFavorite = false
-                ),
-                
-                // 爆发期 - 视频
-                MediaResource(
-                    id = "burst_001_video",
-                    name = "001.Five Little Monkeys",
-                    type = MediaResource.Type.VIDEO,
-                    uri = "burst_001_five_little_monkeys.mp4",
-                    duration = 230,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "数字和动物",
-                    stage = "爆发期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "burst_016_video",
-                    name = "016.Old MacDonald Had A Farm",
-                    type = MediaResource.Type.VIDEO,
-                    uri = "burst_016_old_macdonald_had_a_farm.mp4",
-                    duration = 250,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "动物和农场",
-                    stage = "爆发期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "burst_162_video",
-                    name = "162.Old MacDonald Had A Farm (2018)",
-                    type = MediaResource.Type.VIDEO,
-                    uri = "burst_162_old_macdonald_had_a_farm_2018.mp4",
-                    duration = 260,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "动物和农场",
-                    stage = "爆发期",
-                    isFavorite = false
-                ),
-                
-                // 表达期 - 视频
-                MediaResource(
-                    id = "express_047_video",
-                    name = "047.Skidamarink (Animated Version)",
-                    type = MediaResource.Type.VIDEO,
-                    uri = "express_047_skidamarink_animated_version.mp4",
-                    duration = 220,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "情感和友谊",
-                    stage = "表达期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "express_069_video",
-                    name = "069.Make A Circle",
-                    type = MediaResource.Type.VIDEO,
-                    uri = "express_069_make_a_circle.mp4",
-                    duration = 200,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "动作和形状",
-                    stage = "表达期",
-                    isFavorite = false
-                ),
-                MediaResource(
-                    id = "express_192_video",
-                    name = "192.Skidamarink",
-                    type = MediaResource.Type.VIDEO,
-                    uri = "express_192_skidamarink.mp4",
-                    duration = 215,
-                    source = MediaResource.Source.ASSETS,
-                    theme = "情感和友谊",
-                    stage = "表达期",
-                    isFavorite = false
+                    isFavorite = false,
+                    subtitleUri = "video/萌芽期/213.Hello Hello!.vtt"
                 )
             )
             
-            // 插入所有资源到数据库
-            val mediaResourceEntities = mediaResources.map { resource ->
-                MediaResourceEntity(
+            // 幂等插入/迁移资源到数据库（统一使用 asset:/// URI）
+            val dao = database.mediaResourceDao()
+            val existingByPath = dao.getAll().associateBy { it.path }
+            val toInsert = mutableListOf<MediaResourceEntity>()
+            for (resource in mediaResources) {
+                val rawSidecar = resource.subtitleUri ?: resource.lyricUri
+                val normalizedPath = TprClipMapping.normalizeToAssetUri(resource.uri)
+                if (existingByPath.containsKey(normalizedPath)) continue
+                toInsert += MediaResourceEntity(
                     title = resource.name,
                     type = if (resource.type == MediaResource.Type.AUDIO) "audio" else "video",
-                    path = resource.uri,
+                    path = normalizedPath,
                     duration = resource.duration,
                     source = if (resource.source == MediaResource.Source.ASSETS) "assets" else "raw",
                     theme = resource.theme,
                     stage = resource.stage,
                     isFavorite = resource.isFavorite,
-                    subtitlePath = resource.subtitleUri
+                    subtitlePath = rawSidecar?.let { TprClipMapping.normalizeToAssetUri(it) }
                 )
             }
-            database.mediaResourceDao().insertAll(mediaResourceEntities)
-            Log.d(TAG, "已添加 ${mediaResources.size} 个媒体资源到数据库")
+            if (toInsert.isNotEmpty()) {
+                dao.insertAll(toInsert)
+                Log.d(TAG, "已补充 ${toInsert.size} 个媒体资源到数据库")
+            }
         }
     }
 }

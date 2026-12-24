@@ -23,13 +23,27 @@ interface WeekPlanDao {
     @Query("SELECT * FROM week_plans WHERE id = :id")
     suspend fun getById(id: Long): WeekPlan?
     
-    // 查询所有周计划
-    @Query("SELECT * FROM week_plans ORDER BY weekNumber ASC")
+    // 查询所有周计划（按学科、阶段、周次有序排列，避免多阶段交叉混排）
+    @Query("SELECT * FROM week_plans ORDER BY subjectId ASC, stageId ASC, weekNumber ASC")
     suspend fun getAll(): List<WeekPlan>
+
+    // 按学科查询周计划
+    @Query("SELECT * FROM week_plans WHERE subjectId = :subjectId ORDER BY weekNumber ASC")
+    suspend fun getBySubject(subjectId: String): List<WeekPlan>
+
+    // 按学科与阶段查询周计划
+    @Query("SELECT * FROM week_plans WHERE subjectId = :subjectId AND stageId = :stageId ORDER BY weekNumber ASC")
+    suspend fun getBySubjectAndStage(subjectId: String, stageId: String): List<WeekPlan>
     
     // 根据周数查询周计划
-    @Query("SELECT * FROM week_plans WHERE weekNumber = :weekNumber")
+    @Query("SELECT * FROM week_plans WHERE weekNumber = :weekNumber LIMIT 1")
     suspend fun getByWeekNumber(weekNumber: Int): WeekPlan?
+
+    @Query("SELECT * FROM week_plans WHERE subjectId = :subjectId AND weekNumber = :weekNumber LIMIT 1")
+    suspend fun getBySubjectAndWeekNumber(subjectId: String, weekNumber: Int): WeekPlan?
+
+    @Query("SELECT * FROM week_plans WHERE subjectId = :subjectId AND stageId = :stageId AND weekNumber = :weekNumber LIMIT 1")
+    suspend fun getBySubjectStageAndWeekNumber(subjectId: String, stageId: String, weekNumber: Int): WeekPlan?
     
     // 更新周计划
     @Update

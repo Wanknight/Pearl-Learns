@@ -1,125 +1,166 @@
 package com.example.myapp.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.example.myapp.R
 
-// Set of Material typography styles with unified English font
-val Typography = Typography(
-    // 标题样式
-    displayLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 36.sp,
-        lineHeight = 44.sp,
-        letterSpacing = 0.sp
+@OptIn(ExperimentalTextApi::class)
+val PearlDisplayFont = FontFamily(
+    Font(
+        resId = R.font.pearl_body_regular,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(700))
     ),
-    displayMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 40.sp,
-        letterSpacing = 0.sp
+    Font(
+        resId = R.font.pearl_body_regular,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(FontVariation.weight(720))
     ),
-    displaySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
-        lineHeight = 36.sp,
-        letterSpacing = 0.sp
+    Font(
+        resId = R.font.pearl_body_regular,
+        weight = FontWeight.Bold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(780))
     ),
-    
-    // 标题样式
-    headlineLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 32.sp,
-        letterSpacing = 0.sp
+    Font(
+        resId = R.font.pearl_body_regular,
+        weight = FontWeight.ExtraBold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(840))
     ),
-    headlineMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 20.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp
+    Font(R.font.pearl_display, FontWeight.Normal),
+    Font(R.font.pearl_display, FontWeight.Medium),
+    Font(R.font.pearl_display, FontWeight.Bold),
+    Font(R.font.pearl_display, FontWeight.ExtraBold)
+)
+
+@OptIn(ExperimentalTextApi::class)
+val PearlBodyFont = FontFamily(
+    Font(
+        resId = R.font.pearl_body_regular,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(460))
     ),
-    headlineSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.sp
+    Font(
+        resId = R.font.pearl_body_regular,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(FontVariation.weight(560))
     ),
-    
-    // 标题样式
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp
+    Font(
+        resId = R.font.pearl_body_regular,
+        weight = FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(660))
     ),
-    titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.15.sp
-    ),
-    titleSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp
-    ),
-    
-    // 正文样式
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.5.sp
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.25.sp
-    ),
-    bodySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.4.sp
-    ),
-    
-    // 标签样式
-    labelLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp
-    ),
-    labelMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
+    Font(
+        resId = R.font.pearl_body_regular,
+        weight = FontWeight.Bold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(760))
     )
 )
+
+fun createScaledTypography(scale: Float = 1.0f): Typography {
+    val s = scale.coerceIn(0.85f, 1.35f)
+    return Typography(
+        displayLarge = TextStyle(
+            fontFamily = PearlDisplayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = (32f * s).sp,
+            lineHeight = (40f * s).sp
+        ),
+        displayMedium = TextStyle(
+            fontFamily = PearlDisplayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = (28f * s).sp,
+            lineHeight = (36f * s).sp
+        ),
+        displaySmall = TextStyle(
+            fontFamily = PearlDisplayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = (24f * s).sp,
+            lineHeight = (32f * s).sp
+        ),
+        headlineLarge = TextStyle(
+            fontFamily = PearlDisplayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = (22f * s).sp,
+            lineHeight = (30f * s).sp
+        ),
+        headlineMedium = TextStyle(
+            fontFamily = PearlDisplayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = (20f * s).sp,
+            lineHeight = (28f * s).sp
+        ),
+        headlineSmall = TextStyle(
+            fontFamily = PearlDisplayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = (18f * s).sp,
+            lineHeight = (24f * s).sp
+        ),
+        titleLarge = TextStyle(
+            fontFamily = PearlDisplayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = (20f * s).sp,
+            lineHeight = (26f * s).sp
+        ),
+        titleMedium = TextStyle(
+            fontFamily = PearlBodyFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = (18f * s).sp,
+            lineHeight = (24f * s).sp,
+            letterSpacing = 0.15.sp
+        ),
+        titleSmall = TextStyle(
+            fontFamily = PearlBodyFont,
+            fontWeight = FontWeight.Medium,
+            fontSize = (16f * s).sp,
+            lineHeight = (22f * s).sp,
+            letterSpacing = 0.1.sp
+        ),
+        bodyLarge = TextStyle(
+            fontFamily = PearlBodyFont,
+            fontWeight = FontWeight.Normal,
+            fontSize = (18f * s).sp,
+            lineHeight = (26f * s).sp,
+            letterSpacing = 0.3.sp
+        ),
+        bodyMedium = TextStyle(
+            fontFamily = PearlBodyFont,
+            fontWeight = FontWeight.Normal,
+            fontSize = (16f * s).sp,
+            lineHeight = (22f * s).sp,
+            letterSpacing = 0.2.sp
+        ),
+        bodySmall = TextStyle(
+            fontFamily = PearlBodyFont,
+            fontWeight = FontWeight.Normal,
+            fontSize = (15f * s).sp,
+            lineHeight = (20f * s).sp,
+            letterSpacing = 0.25.sp
+        ),
+        labelLarge = TextStyle(
+            fontFamily = PearlBodyFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = (16f * s).sp,
+            lineHeight = (22f * s).sp
+        ),
+        labelMedium = TextStyle(
+            fontFamily = PearlBodyFont,
+            fontWeight = FontWeight.Medium,
+            fontSize = (15f * s).sp,
+            lineHeight = (19f * s).sp
+        ),
+        labelSmall = TextStyle(
+            fontFamily = PearlBodyFont,
+            fontWeight = FontWeight.Medium,
+            fontSize = (14f * s).sp,
+            lineHeight = (18f * s).sp
+        )
+    )
+}
+
+val Typography = createScaledTypography(1.0f)

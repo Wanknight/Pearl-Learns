@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 远程 OTA 与同步默认强制 HTTPS -->
+    <base-config cleartextTrafficPermitted="false" />
+    <!-- 仅允许本地局域网开发环境按需使用 HTTP（如家庭 NAS / 局域网测试） -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">localhost</domain>
+        <domain includeSubdomains="true">local</domain>
+    </domain-config>
+</network-security-config>

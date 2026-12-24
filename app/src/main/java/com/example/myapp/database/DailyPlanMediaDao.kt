@@ -43,6 +43,9 @@ interface DailyPlanMediaDao {
     /**
      * 根据每日计划ID和媒体片段ID查询关联关系
      */
+    @Query("SELECT * FROM daily_plan_media WHERE dailyPlanId = :dailyPlanId ORDER BY playOrder")
+    suspend fun getAllByDailyPlanId(dailyPlanId: Long): List<DailyPlanMedia>
+
     @Query("SELECT * FROM daily_plan_media WHERE dailyPlanId = :dailyPlanId AND mediaSegmentId = :mediaSegmentId")
     suspend fun getByDailyPlanIdAndMediaSegmentId(dailyPlanId: Long, mediaSegmentId: Long): DailyPlanMedia?
     

@@ -1,76 +1,110 @@
 package com.example.myapp.ui.theme
 
 import android.app.Activity
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.example.myapp.EnglishAppApplication
+import com.example.myapp.profile.ChildProfile
+
+val LocalAnimationsEnabled = compositionLocalOf { true }
+val LocalEyeProtectionEnabled = compositionLocalOf { false }
+
+fun Context.findActivity(): Activity? {
+    var ctx: Context? = this
+    while (ctx is ContextWrapper) {
+        if (ctx is Activity) return ctx
+        ctx = ctx.baseContext
+    }
+    return null
+}
+
+private fun Color.warmShift(enabled: Boolean): Color =
+    if (enabled) lerp(this, Color(0xFFFFE5B4), 0.14f) else this
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+    primary = CraftedPalette.TerracottaHero,
+    secondary = SecondaryColor,
+    tertiary = SuccessColor,
+    background = Color(0xFF2B221E),
+    surface = Color(0xFF382C26),
+    onPrimary = Color.White,
+    onSecondary = TextPrimary,
+    onTertiary = TextPrimary,
+    onBackground = Color(0xFFFFF8E1),
+    onSurface = Color(0xFFFFF8E1)
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = PrimaryColor,
-    secondary = SecondaryColor,
-    tertiary = PrimaryColor,
-    background = BackgroundColor,
-    surface = SurfaceColor,
-    onPrimary = SurfaceColor,
-    onSecondary = SurfaceColor,
-    onTertiary = SurfaceColor,
-    onBackground = TextPrimary,
-    onSurface = TextPrimary
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
+private fun buildLightScheme(eyeProtection: Boolean) = lightColorScheme(
+    primary = CraftedPalette.TerracottaHero.warmShift(eyeProtection),
+    secondary = SecondaryColor.warmShift(eyeProtection),
+    tertiary = SuccessColor.warmShift(eyeProtection),
+    background = BackgroundColor.warmShift(eyeProtection),
+    surface = SurfaceColor.warmShift(eyeProtection),
     onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+    onSecondary = TextPrimary,
+    onTertiary = TextPrimary,
+    onBackground = TextPrimary,
+    onSurface = TextPrimary,
+    error = CraftedPalette.InkErrorBerry,
+    onError = Color.White
 )
 
 @Composable
 fun EnglishLearningAppTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    darkTheme: Boolean = false,
+    profileOverride: ChildProfile? = null,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+    val context = LocalContext.current
+    val app = context.applicationContext as? EnglishAppApplication
+    val storeProfile = app?.container?.childProfileStore?.profile?.collectAsState()?.value
+    val activeProfile = profileOverride ?: storeProfile ?: ChildProfile()
+
+    val eyeProtection = activeProfile.isEyeProtectionMode
+    val animationsEnabled = activeProfile.animationsEnabled
+    val fontScale = activeProfile.fontSizeScale
+
+    val colorScheme = remember(darkTheme, eyeProtection) {
+        if (darkTheme) DarkColorScheme else buildLightScheme(eyeProtection)
     }
+    val scaledTypography = remember(fontScale) { createScaledTypography(fontScale) }
+
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as Activity).window
-            window.statusBarColor = colorScheme.primary.toArgb()
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
+            val activity = view.context.findActivity()
+            if (activity != null) {
+                val window = activity.window
+                window.statusBarColor = colorScheme.background.toArgb()
+                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
+            }
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    CompositionLocalProvider(
+        LocalAnimationsEnabled provides animationsEnabled,
+        LocalEyeProtectionEnabled provides eyeProtection
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = scaledTypography,
+            content = content
+        )
+    }
 }

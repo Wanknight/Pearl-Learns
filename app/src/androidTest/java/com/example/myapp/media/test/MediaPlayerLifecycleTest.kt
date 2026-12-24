@@ -3,8 +3,10 @@ package com.example.myapp.media.test
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.example.myapp.media.service.MediaPlayerService
 import com.example.myapp.model.MediaResource
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -25,8 +27,10 @@ class MediaPlayerLifecycleTest {
     }
 
     @Test
-    fun testRotationScreenScenario() {
-        mediaPlayerService.initializePlayer()
+    fun testRotationScreenScenario() = runBlocking {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            mediaPlayerService.initializePlayer()
+        }
 
         val testResource = MediaResource(
             id = "test-rotation",
@@ -40,7 +44,9 @@ class MediaPlayerLifecycleTest {
         val success = mediaPlayerService.setMediaItemFromResource(testResource)
         assertTrue(success)
 
-        mediaPlayerService.play()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            mediaPlayerService.play()
+        }
 
         val newMediaPlayerService = MediaPlayerService.getInstance(context)
         assertSame(mediaPlayerService, newMediaPlayerService)
@@ -48,8 +54,10 @@ class MediaPlayerLifecycleTest {
     }
 
     @Test
-    fun testBackgroundSwitchScenario() {
-        mediaPlayerService.initializePlayer()
+    fun testBackgroundSwitchScenario() = runBlocking {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            mediaPlayerService.initializePlayer()
+        }
 
         val testResource = MediaResource(
             id = "test-background",
@@ -63,15 +71,19 @@ class MediaPlayerLifecycleTest {
         val success = mediaPlayerService.setMediaItemFromResource(testResource)
         assertTrue(success)
 
-        mediaPlayerService.play()
-        mediaPlayerService.pause()
-        mediaPlayerService.play()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            mediaPlayerService.play()
+            mediaPlayerService.pause()
+            mediaPlayerService.play()
+        }
         assertTrue(mediaPlayerService.isPlaying())
     }
 
     @Test
-    fun testResourceRelease() {
-        mediaPlayerService.initializePlayer()
+    fun testResourceRelease() = runBlocking {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            mediaPlayerService.initializePlayer()
+        }
 
         val testResource = MediaResource(
             id = "test-release",
@@ -85,8 +97,10 @@ class MediaPlayerLifecycleTest {
         val success = mediaPlayerService.setMediaItemFromResource(testResource)
         assertTrue(success)
 
-        mediaPlayerService.play()
-        mediaPlayerService.releasePlayer()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            mediaPlayerService.play()
+            mediaPlayerService.releasePlayer()
+        }
         assertFalse(mediaPlayerService.isPlayerInitialized())
     }
 
@@ -98,6 +112,8 @@ class MediaPlayerLifecycleTest {
 
     @After
     fun tearDown() {
-        MediaPlayerService.destroyInstance()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            MediaPlayerService.destroyInstance()
+        }
     }
 }

@@ -2,23 +2,47 @@ package com.example.myapp.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// 卡通绘本风色彩（低饱和暖色系）
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
+object CraftedPalette {
+    val CardboardBase = Color(0xFFFAF0DC)
+    val CardboardFlute = Color(0xFFF1E2C6)
+    val PaperSheetWarm = Color(0xFFFFFDF8)
+    val PaperSheetCream = Color(0xFFFDF5E6)
+    val PaperFoldBack = Color(0xFFEEDEC5)
 
-val Purple40 = Color(0xFF6650a4)
-val PurpleGrey40 = Color(0xFF625b71)
-val Pink40 = Color(0xFF7D5260)
+    val TerracottaHero = Color(0xFFBC4E38)
+    val TerracottaLip = Color(0xFF8E3725)
 
-// 绘本风主色调
-val PaperBackground = Color(0xFFFFF8E1) // 米黄纸纹背景
-val PrimaryColor = Color(0xFFE6A897)    // 暖粉主色
-val SecondaryColor = Color(0xFF97D2E6)  // 浅蓝次要色
-val StrokeColor = Color(0xFF8B7355)     // 浅咖手绘笔触色
-val TextPrimary = Color(0xFF5D4037)     // 深咖文字色
-val TextSecondary = Color(0xFF8B7355)   // 浅咖次要文字色
-val BackgroundColor = PaperBackground   // 背景色使用纸纹色
-val SurfaceColor = PaperBackground      // 表面色使用纸纹色
-val SuccessColor = Color(0xFFA8D5BA)    // 柔和绿色成功色
-val ErrorColor = Color(0xFFE6B8AF)      // 柔和红色错误色
+    val PeachPaper = Color(0xFFF6C2B2)
+    val PeachPaperLip = Color(0xFFD4927F)
+
+    val SkyPaper = Color(0xFFB4E0F0)
+    val SkyPaperLip = Color(0xFF7CB4C9)
+
+    val MintFelt = Color(0xFFBBE3C9)
+    val MintFeltLip = Color(0xFF82B594)
+
+    val ButterTape = Color(0xFFFCE49C)
+    val LavenderPaper = Color(0xFFE2D4F4)
+
+    val InkPrimary = Color(0xFF3E2723)
+    val InkSecondary = Color(0xFF6D4C41)
+    val InkAccentCoral = Color(0xFFB54935)
+    val InkSuccessForest = Color(0xFF2E6B47)
+    val InkErrorBerry = Color(0xFFB03A2E)
+    val InkOnHero = Color(0xFFFFFFFF)
+
+    val StitchThread = Color(0xFF8D6E63)
+    val UmberShadow = Color(0xFF4E342E)
+}
+
+val PaperBackground = CraftedPalette.CardboardBase
+val PrimaryColor = CraftedPalette.PeachPaper
+val HeroColor = CraftedPalette.TerracottaHero
+val SecondaryColor = CraftedPalette.SkyPaper
+val StrokeColor = CraftedPalette.StitchThread
+val TextPrimary = CraftedPalette.InkPrimary
+val TextSecondary = CraftedPalette.InkSecondary
+val BackgroundColor = CraftedPalette.CardboardBase
+val SurfaceColor = CraftedPalette.PaperSheetWarm
+val SuccessColor = CraftedPalette.MintFelt
+val ErrorColor = Color(0xFFF8D7DA)

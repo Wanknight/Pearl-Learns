@@ -1,6 +1,8 @@
 package com.example.myapp.media.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,13 +13,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PlaylistPlay
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,33 +29,39 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.sp
 import com.example.myapp.R
+import com.example.myapp.media.catalog.MediaCatalogNormalizer
+import com.example.myapp.media.utils.SongLyrics
 import com.example.myapp.media.utils.TimedText
 import com.example.myapp.media.viewmodel.PlaybackMode
+import com.example.myapp.ui.components.CardSize
+import com.example.myapp.ui.components.ParentGateDialog
+import com.example.myapp.ui.components.PearlMascotAvatar
+import com.example.myapp.ui.components.PearlMood
+import com.example.myapp.ui.components.PictureBookBaseCard
 import com.example.myapp.ui.components.PictureBookUiConstants
+import com.example.myapp.ui.theme.CraftedPalette
+import com.example.myapp.ui.theme.PearlBodyFont
+import com.example.myapp.ui.theme.PearlDisplayFont
 
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.RoundedCornerShape
-
-/**
- * 音频播放专用页面
- * 采用绘本风格的音频播放界面布局
- */
 @Composable
 fun AudioPlayerScreen(
     title: String,
     timedText: List<TimedText>,
+    songLyrics: SongLyrics?,
     isPlaying: Boolean,
     isLoading: Boolean,
     errorMessage: String? = null,
@@ -71,11 +81,9 @@ fun AudioPlayerScreen(
     onShowPlaylist: () -> Unit,
     onBack: () -> Unit = {}
 ) {
-    // 播放进度状态
     var progress by remember {
-        mutableStateOf(if (duration > 0) currentPosition.toFloat() / duration.toFloat() else 0f)
+        mutableFloatStateOf(if (duration > 0) currentPosition.toFloat() / duration.toFloat() else 0f)
     }
-
     var isSeeking by remember { mutableStateOf(false) }
 
     LaunchedEffect(currentPosition, duration, isSeeking) {
@@ -83,18 +91,22 @@ fun AudioPlayerScreen(
             progress = if (duration > 0) currentPosition.toFloat() / duration.toFloat() else 0f
         }
     }
-    
+
+    var isParentMode by remember { mutableStateOf(false) }
+    var showParentGate by remember { mutableStateOf(false) }
+    val cleanTitle = remember(title) { MediaCatalogNormalizer.cleanDisplayTitle(title) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 顶部条
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 16.dp),
+                .padding(bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
@@ -106,129 +118,156 @@ fun AudioPlayerScreen(
                 )
             }
             Text(
-                text = "正在聆听",
+                text = "绘本儿歌磨耳朵",
                 modifier = Modifier.weight(1f),
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.titleLarge,
                 color = PictureBookUiConstants.TEXT_COLOR,
-                fontFamily = FontFamily.Cursive
+                fontFamily = PearlDisplayFont
             )
-            val modeIcon = when (playbackMode) {
-                PlaybackMode.SINGLE_REPEAT -> Icons.Filled.RepeatOne
-                PlaybackMode.LIST_REPEAT -> Icons.Filled.Repeat
-                PlaybackMode.SHUFFLE -> Icons.Filled.Shuffle
-            }
-            val modeDescription = when (playbackMode) {
-                PlaybackMode.SINGLE_REPEAT -> "单曲循环"
-                PlaybackMode.LIST_REPEAT -> "列表循环"
-                PlaybackMode.SHUFFLE -> "随机播放"
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onTogglePlaybackMode, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        imageVector = modeIcon,
-                        contentDescription = modeDescription,
-                        tint = PictureBookUiConstants.TEXT_COLOR
-                    )
-                }
-                IconButton(onClick = onShowPlaylist, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        imageVector = Icons.Filled.PlaylistPlay,
-                        contentDescription = "播放列表",
-                        tint = PictureBookUiConstants.TEXT_COLOR
-                    )
-                }
-            }
-        }
 
-        // 封面图（绘本风格）
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(280.dp)
-                .clip(RoundedCornerShape(PictureBookUiConstants.CARD_CORNER_RADIUS))
-                .background(PictureBookUiConstants.PAPER_BACKGROUND),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        if (isParentMode) PictureBookUiConstants.SUCCESS_COLOR
+                        else PictureBookUiConstants.CARD_SURFACE
+                    )
+                    .border(1.dp, PictureBookUiConstants.STROKE_COLOR.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+                    .clickable {
+                        if (isParentMode) {
+                            isParentMode = false
+                        } else {
+                            showParentGate = true
+                        }
+                    }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
             ) {
-                // 音频图标
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_media_resources),
-                    contentDescription = "Audio Icon",
-                    modifier = Modifier.size(100.dp),
-                    tint = PictureBookUiConstants.PRIMARY_COLOR
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                // 歌曲标题
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineMedium,
+                    text = if (isParentMode) "收起调速" else "家长调速",
+                    fontFamily = PearlDisplayFont,
                     color = PictureBookUiConstants.TEXT_COLOR,
-                    textAlign = TextAlign.Center,
-                    fontFamily = FontFamily.Cursive
+                    style = MaterialTheme.typography.labelMedium
                 )
             }
-            
-            // 加载指示器
-            if (isLoading) {
-                androidx.compose.material3.CircularProgressIndicator(
-                    modifier = Modifier.size(64.dp),
-                    color = PictureBookUiConstants.PRIMARY_COLOR
-                )
-            }
-            
-            // 错误提示
-            if (errorMessage != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.6f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = errorMessage,
-                        color = Color.White,
-                        style = MaterialTheme.typography.bodyLarge,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(16.dp)
-                    )
+
+            if (isParentMode) {
+                val modeIcon = when (playbackMode) {
+                    PlaybackMode.SINGLE_REPEAT -> Icons.Filled.RepeatOne
+                    PlaybackMode.LIST_REPEAT -> Icons.Filled.Repeat
+                    PlaybackMode.SHUFFLE -> Icons.Filled.Shuffle
+                }
+                val modeDescription = when (playbackMode) {
+                    PlaybackMode.SINGLE_REPEAT -> "单曲循环"
+                    PlaybackMode.LIST_REPEAT -> "列表循环"
+                    PlaybackMode.SHUFFLE -> "随机播放"
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onTogglePlaybackMode, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = modeIcon,
+                            contentDescription = modeDescription,
+                            tint = PictureBookUiConstants.TEXT_COLOR
+                        )
+                    }
+                    IconButton(onClick = onShowPlaylist, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.PlaylistPlay,
+                            contentDescription = "播放列表",
+                            tint = PictureBookUiConstants.TEXT_COLOR
+                        )
+                    }
                 }
             }
         }
-        
-        Spacer(modifier = Modifier.height(20.dp))
 
-        // 歌词显示区域
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .clip(RoundedCornerShape(PictureBookUiConstants.CARD_CORNER_RADIUS))
-                .background(PictureBookUiConstants.PAPER_BACKGROUND.copy(alpha = 0.5f))
+        PictureBookBaseCard(
+            size = CardSize.LARGE,
+            paperColor = CraftedPalette.PaperSheetWarm,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            if (timedText.isNotEmpty()) {
-                TimedTextScroller(
-                    timedText = timedText,
-                    currentPositionMs = currentPosition,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Text(
-                    text = "暂无歌词",
-                    modifier = Modifier.align(Alignment.Center),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = PictureBookUiConstants.TEXT_COLOR.copy(alpha = 0.5f)
-                )
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    PearlMascotAvatar(
+                        mood = if (isPlaying) PearlMood.DANCE else PearlMood.LISTEN,
+                        size = 112.dp
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = cleanTitle,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PictureBookUiConstants.TEXT_COLOR,
+                        textAlign = TextAlign.Center,
+                        fontFamily = PearlBodyFont
+                    )
+                }
+
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(56.dp),
+                        color = PictureBookUiConstants.HERO_COLOR
+                    )
+                }
+
+                if (errorMessage != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.Black.copy(alpha = 0.68f))
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = errorMessage,
+                            color = Color.White,
+                            fontFamily = PearlBodyFont,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
             }
         }
-        
-        Spacer(modifier = Modifier.height(16.dp))
-        
-        // 播放进度条
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        if (timedText.isNotEmpty() || songLyrics != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(168.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(PictureBookUiConstants.CARD_SURFACE)
+                    .border(1.dp, PictureBookUiConstants.STROKE_COLOR.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
+            ) {
+                if (timedText.isNotEmpty()) {
+                    TimedTextScroller(
+                        timedText = timedText,
+                        currentPositionMs = currentPosition,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else if (songLyrics != null) {
+                    SimpleLyricsView(
+                        lyrics = songLyrics,
+                        modifier = Modifier.fillMaxSize(),
+                        currentPosition = currentPosition,
+                        duration = duration,
+                        isPlaying = isPlaying
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+
         PlaybackProgressBar(
             currentPosition = currentPosition,
             duration = duration,
@@ -242,10 +281,9 @@ fun AudioPlayerScreen(
                 onSeek(progress)
             }
         )
-        
-        Spacer(modifier = Modifier.height(16.dp))
-        
-        // 播放控制按钮
+
+        Spacer(modifier = Modifier.height(14.dp))
+
         PlaybackControls(
             isPlaying = isPlaying,
             onPlayPause = onPlayPause,
@@ -253,26 +291,30 @@ fun AudioPlayerScreen(
             onNext = onNext,
             onPrevious = onPrevious
         )
-        
-        Spacer(modifier = Modifier.height(16.dp))
-        
-        // 音量和速度控制可以合在一个折叠区域或简单排列
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+
+        if (isParentMode) {
+            Spacer(modifier = Modifier.height(14.dp))
             VolumeControl(
                 volume = volume,
                 onVolumeChange = onVolumeChange
             )
+            Spacer(modifier = Modifier.height(10.dp))
+            PlaybackSpeedControl(
+                playbackSpeed = playbackSpeed,
+                onPlaybackSpeedChange = onPlaybackSpeedChange
+            )
         }
-        
-        Spacer(modifier = Modifier.height(8.dp))
-        
-        PlaybackSpeedControl(
-            playbackSpeed = playbackSpeed,
-            onPlaybackSpeedChange = onPlaybackSpeedChange
+    }
+
+    if (showParentGate) {
+        ParentGateDialog(
+            title = "解锁播放器家长控制",
+            subtitle = "展开循环切换、播放队列、音量与倍速面板，请家长验证：",
+            onVerified = {
+                showParentGate = false
+                isParentMode = true
+            },
+            onDismiss = { showParentGate = false }
         )
     }
 }

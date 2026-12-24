@@ -1,16 +1,16 @@
 package com.example.myapp.ui.components
 
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,106 +18,214 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.myapp.ui.theme.CraftedPalette
+import com.example.myapp.ui.theme.LocalAnimationsEnabled
+import com.example.myapp.ui.theme.PearlDisplayFont
+
+private val CachedFeltStitchDash = PathEffect.dashPathEffect(floatArrayOf(11f, 6f), 0f)
+
+enum class ButtonSize(
+    val minHeight: Dp,
+    val minWidth: Dp,
+    val fontSize: androidx.compose.ui.unit.TextUnit,
+    val cornerRadius: Dp,
+    val horizontalPadding: Dp
+) {
+    LARGE(
+        minHeight = 76.dp,
+        minWidth = 260.dp,
+        fontSize = 24.sp,
+        cornerRadius = 38.dp,
+        horizontalPadding = 24.dp
+    ),
+    MEDIUM(
+        minHeight = 60.dp,
+        minWidth = 140.dp,
+        fontSize = 19.sp,
+        cornerRadius = 30.dp,
+        horizontalPadding = 16.dp
+    ),
+    SMALL(
+        minHeight = 52.dp,
+        minWidth = 112.dp,
+        fontSize = 16.sp,
+        cornerRadius = 26.dp,
+        horizontalPadding = 12.dp
+    )
+}
 
 @Composable
 fun PictureBookButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    iconPainter: Painter? = null, // 可选：绘本风插画图标
-    bgColor: Color = PictureBookUiConstants.PRIMARY_COLOR
+    iconPainter: Painter? = null,
+    bgColor: Color = PictureBookUiConstants.PRIMARY_COLOR,
+    size: ButtonSize = ButtonSize.MEDIUM,
+    enabled: Boolean = true,
+    playDefaultSound: Boolean = true
 ) {
-    val isPressed = remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed.value) 0.95f else 1f,
-        animationSpec = tween(
-            durationMillis = PictureBookUiConstants.ANIM_DURATION.toInt(),
-            easing = LinearEasing
-        )
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val animationsEnabled = LocalAnimationsEnabled.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val pressFraction by animateFloatAsState(
+        targetValue = if (isPressed && enabled && animationsEnabled) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = 0.62f,
+            stiffness = 560f
+        ),
+        label = "felt_button_press"
     )
+
+    val surfaceColor = if (enabled) bgColor else lerp(bgColor, CraftedPalette.PaperFoldBack, 0.45f)
+    val lipColor = lerp(surfaceColor, CraftedPalette.InkPrimary, 0.24f)
+    val contentColor = if (surfaceColor.luminance() < 0.20f) {
+        CraftedPalette.InkOnHero
+    } else {
+        PictureBookUiConstants.TEXT_COLOR
+    }
 
     Box(
         modifier = modifier
-            .scale(scale)
-            .defaultMinSize(minHeight = PictureBookUiConstants.BUTTON_MIN_SIZE)
+            .defaultMinSize(
+                minWidth = size.minWidth,
+                minHeight = size.minHeight
+            )
+            .graphicsLayer {
+                scaleX = 1f + pressFraction * 0.014f
+                scaleY = 1f - pressFraction * 0.026f
+            }
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick
+                enabled = enabled,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (playDefaultSound) {
+                        SoundEffectManager.playTap(context)
+                    }
+                    onClick()
+                }
             )
             .drawBehind {
-                // 绘制按钮背景（带笔触轮廓）
-                drawPictureBookButton(bgColor, isPressed.value)
+                drawFeltButtonLayers(
+                    surfaceColor = surfaceColor,
+                    lipColor = lipColor,
+                    stitchColor = contentColor.copy(alpha = 0.42f),
+                    pressFraction = pressFraction,
+                    cornerRadius = size.cornerRadius
+                )
             },
         contentAlignment = Alignment.Center
     ) {
-        // 按钮内容（图标+文字）
         Row(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            modifier = Modifier
+                .graphicsLayer {
+                    translationY = pressFraction * 3.dp.toPx()
+                }
+                .padding(horizontal = size.horizontalPadding, vertical = 10.dp)
         ) {
             iconPainter?.let {
                 Icon(
                     painter = it,
                     contentDescription = null,
-                    modifier = Modifier.size(24.dp),
-                    tint = PictureBookUiConstants.TEXT_COLOR
+                    modifier = Modifier.size(26.dp),
+                    tint = contentColor
                 )
                 Spacer(modifier = Modifier.width(8.dp))
             }
             Text(
                 text = text,
-                fontSize = PictureBookUiConstants.TEXT_MIN_SIZE,
-                color = PictureBookUiConstants.TEXT_COLOR,
-                fontFamily = FontFamily.Cursive,
+                fontSize = size.fontSize,
+                fontWeight = FontWeight.Bold,
+                color = contentColor,
+                fontFamily = PearlDisplayFont,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(vertical = 4.dp)
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
 
-// 绘制绘本按钮的扩展函数
-private fun DrawScope.drawPictureBookButton(bgColor: Color, isPressed: Boolean) {
-    val rect = Rect(Offset.Zero, size)
-    // 绘制按钮填充（哑光质感）
+private fun DrawScope.drawFeltButtonLayers(
+    surfaceColor: Color,
+    lipColor: Color,
+    stitchColor: Color,
+    pressFraction: Float,
+    cornerRadius: Dp
+) {
+    val lipPx = 4.dp.toPx()
+    val pressDownPx = pressFraction * 3.dp.toPx()
+    val bodyHeight = (size.height - lipPx).coerceAtLeast(0f)
+    val radius = cornerRadius.toPx()
+    val stitchInset = 4.5.dp.toPx()
+
     drawRoundRect(
-        color = if (isPressed) bgColor.copy(alpha = 0.8f) else bgColor,
-        topLeft = rect.topLeft,
-        size = rect.size,
-        cornerRadius = CornerRadius(PictureBookUiConstants.CARD_CORNER_RADIUS.toPx()),
+        color = CraftedPalette.UmberShadow.copy(alpha = 0.14f * (1f - pressFraction * 0.5f)),
+        topLeft = Offset(0f, lipPx + 2.dp.toPx()),
+        size = Size(size.width, bodyHeight),
+        cornerRadius = CornerRadius(radius),
         style = Fill
     )
-    // 绘制手绘笔触轮廓（不规则感）
+
     drawRoundRect(
-        color = PictureBookUiConstants.STROKE_COLOR,
-        topLeft = rect.topLeft,
-        size = rect.size,
-        cornerRadius = CornerRadius(PictureBookUiConstants.CARD_CORNER_RADIUS.toPx()),
+        color = lipColor,
+        topLeft = Offset(0f, lipPx),
+        size = Size(size.width, bodyHeight),
+        cornerRadius = CornerRadius(radius),
+        style = Fill
+    )
+
+    drawRoundRect(
+        color = surfaceColor,
+        topLeft = Offset(0f, pressDownPx),
+        size = Size(size.width, bodyHeight),
+        cornerRadius = CornerRadius(radius),
+        style = Fill
+    )
+
+    drawRoundRect(
+        color = stitchColor,
+        topLeft = Offset(stitchInset, pressDownPx + stitchInset),
+        size = Size(
+            (size.width - stitchInset * 2f).coerceAtLeast(0f),
+            (bodyHeight - stitchInset * 2f).coerceAtLeast(0f)
+        ),
+        cornerRadius = CornerRadius((radius - stitchInset).coerceAtLeast(4f)),
         style = Stroke(
-            width = PictureBookUiConstants.STROKE_WIDTH.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 5f), 0f) // 手绘虚线笔触
+            width = 1.6.dp.toPx(),
+            cap = StrokeCap.Round,
+            pathEffect = CachedFeltStitchDash
         )
     )
 }

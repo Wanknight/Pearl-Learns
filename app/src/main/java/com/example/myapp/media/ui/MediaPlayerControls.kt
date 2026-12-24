@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapp.R
 import com.example.myapp.ui.components.PictureBookUiConstants
+import com.example.myapp.ui.theme.PearlBodyFont
 
 /**
  * 格式化时长（毫秒）为 HH:MM:SS 或 MM:SS 格式
@@ -83,13 +84,15 @@ fun PlaybackProgressBar(
         ) {
             Text(
                 text = formatDuration(currentPosition),
-                style = MaterialTheme.typography.bodySmall,
-                color = PictureBookUiConstants.TEXT_COLOR
+                fontSize = PictureBookUiConstants.TEXT_CAPTION_SIZE,
+                color = PictureBookUiConstants.TEXT_COLOR,
+                fontFamily = PearlBodyFont
             )
             Text(
                 text = formatDuration(duration),
-                style = MaterialTheme.typography.bodySmall,
-                color = PictureBookUiConstants.TEXT_COLOR
+                fontSize = PictureBookUiConstants.TEXT_CAPTION_SIZE,
+                color = PictureBookUiConstants.TEXT_COLOR,
+                fontFamily = PearlBodyFont
             )
         }
     }
@@ -264,20 +267,21 @@ fun PlaybackSpeedControl(
                 val isSelected = speed == playbackSpeed
                 Box(
                     modifier = Modifier
-                        .size(width = 50.dp, height = 36.dp)
-                        .clip(RoundedCornerShape(PictureBookUiConstants.CARD_CORNER_RADIUS))
+                        .size(width = 52.dp, height = 42.dp)
+                        .clip(RoundedCornerShape(14.dp))
                         .background(
-                            if (isSelected) PictureBookUiConstants.PRIMARY_COLOR 
-                            else PictureBookUiConstants.PAPER_BACKGROUND
+                            if (isSelected) PictureBookUiConstants.HERO_COLOR 
+                            else PictureBookUiConstants.CARD_SURFACE
                         )
                         .clickable { onPlaybackSpeedChange(speed) },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "${speed}x",
-                        fontSize = 12.sp,
+                        fontSize = 14.sp,
                         color = if (isSelected) Color.White else PictureBookUiConstants.TEXT_COLOR,
-                        fontFamily = FontFamily.Cursive
+                        fontFamily = PearlBodyFont,
+                        fontWeight = if (isSelected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium
                     )
                 }
             }

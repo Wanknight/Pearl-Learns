@@ -9,41 +9,11 @@ import com.example.myapp.model.MediaResource
  * 处理与数据库的交互，管理媒体资源的增删改查和分类查询
  */
 class MediaResourceRepository(private val database: AppDatabase) {
-    // 将MediaResourceEntity转换为MediaResource模型
-    private fun MediaResourceEntity.toModel(): MediaResource {
-        return MediaResource(
-            id = this.id.toString(),
-            name = this.title,
-            type = when (this.type.lowercase()) {
-                "audio" -> MediaResource.Type.AUDIO
-                "video" -> MediaResource.Type.VIDEO
-                else -> MediaResource.Type.AUDIO
-            },
-            uri = this.path,
-            source = MediaResource.Source.RAW, // 默认来源为raw
-            duration = this.duration,
-            theme = this.theme,
-            stage = this.stage,
-            isFavorite = this.isFavorite,
-            subtitleUri = this.subtitlePath
-        )
-    }
-    
-    // 将MediaResource模型转换为MediaResourceEntity
-    private fun MediaResource.toEntity(): MediaResourceEntity {
-        return MediaResourceEntity(
-            id = this.id.toLongOrNull() ?: 0,
-            title = this.name,
-            type = this.type.name.lowercase(),
-            path = this.uri,
-            duration = this.duration,
-            source = "", // 来源字段暂时未使用
-            theme = this.theme,
-            stage = this.stage,
-            isFavorite = this.isFavorite,
-            subtitlePath = this.subtitleUri
-        )
-    }
+    private fun MediaResourceEntity.toModel(): MediaResource =
+        with(com.example.myapp.media.catalog.MediaCatalogNormalizer) { toDomainModel() }
+
+    private fun MediaResource.toEntity(): MediaResourceEntity =
+        with(com.example.myapp.media.catalog.MediaCatalogNormalizer) { toDatabaseEntity() }
     
     // 插入媒体资源
     suspend fun insertMediaResource(resource: MediaResource): Long {

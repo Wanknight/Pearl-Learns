@@ -1,5 +1,7 @@
 package com.example.myapp.media.ui
 
+import com.example.myapp.ui.theme.PearlDisplayFont
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -58,14 +60,15 @@ fun MiniPlayerBar(
 ) {
     AnimatedVisibility(
         visible = isVisible && resource != null,
+        modifier = modifier,
         enter = slideInVertically(initialOffsetY = { it }),
         exit = slideOutVertically(targetOffsetY = { it })
     ) {
         if (resource != null) {
             Box(
-                modifier = modifier
+                modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
                     .shadow(
                         elevation = 8.dp,
                         shape = RoundedCornerShape(PictureBookUiConstants.CARD_CORNER_RADIUS)
@@ -73,7 +76,6 @@ fun MiniPlayerBar(
                     .clip(RoundedCornerShape(PictureBookUiConstants.CARD_CORNER_RADIUS))
                     .background(PictureBookUiConstants.PAPER_BACKGROUND)
                     .clickable { onClick() }
-                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 Row(
@@ -108,7 +110,7 @@ fun MiniPlayerBar(
                             text = resource.name,
                             fontSize = 18.sp,
                             color = PictureBookUiConstants.TEXT_COLOR,
-                            fontFamily = FontFamily.Cursive,
+                            fontFamily = PearlDisplayFont,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -119,36 +121,12 @@ fun MiniPlayerBar(
                         )
                     }
 
-                    val modeIcon = when (playbackMode) {
-                        PlaybackMode.SINGLE_REPEAT -> Icons.Filled.RepeatOne
-                        PlaybackMode.LIST_REPEAT -> Icons.Filled.Repeat
-                        PlaybackMode.SHUFFLE -> Icons.Filled.Shuffle
-                    }
-                    val modeDescription = when (playbackMode) {
-                        PlaybackMode.SINGLE_REPEAT -> "单曲循环"
-                        PlaybackMode.LIST_REPEAT -> "列表循环"
-                        PlaybackMode.SHUFFLE -> "随机播放"
-                    }
-
-                    IconButton(onClick = onTogglePlaybackMode, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            imageVector = modeIcon,
-                            contentDescription = modeDescription,
-                            tint = PictureBookUiConstants.TEXT_COLOR
-                        )
-                    }
-                    IconButton(onClick = onShowPlaylist, modifier = Modifier.size(40.dp)) {
+                    // 精简迷你条按钮，保证窄屏下歌名完整显示且热区 >= 48dp
+                    IconButton(onClick = onShowPlaylist, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Filled.PlaylistPlay,
                             contentDescription = "播放列表",
                             tint = PictureBookUiConstants.TEXT_COLOR
-                        )
-                    }
-                    IconButton(onClick = onPrevious, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_backward),
-                            contentDescription = "上一曲",
-                            tint = Color.Unspecified
                         )
                     }
                     IconButton(
@@ -164,7 +142,7 @@ fun MiniPlayerBar(
                             tint = Color.Unspecified
                         )
                     }
-                    IconButton(onClick = onNext, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_forward),
                             contentDescription = "下一曲",

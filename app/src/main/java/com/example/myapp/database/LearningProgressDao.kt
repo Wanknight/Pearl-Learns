@@ -34,6 +34,9 @@ interface LearningProgressDao {
     // 根据日期查询学习进度
     @Query("SELECT * FROM learning_progress WHERE studyDate = :studyDate")
     suspend fun getByStudyDate(studyDate: String): List<LearningProgress>
+
+    @Query("SELECT * FROM learning_progress WHERE studyDate = :studyDate AND dailyPlanId = :dailyPlanId LIMIT 1")
+    suspend fun getByStudyDateAndDailyPlanId(studyDate: String, dailyPlanId: Long): LearningProgress?
     
     // 更新学习进度
     @Update
@@ -44,6 +47,13 @@ interface LearningProgressDao {
     suspend fun updateCompletionStatus(id: Long, isCompleted: Boolean)
     
     // 查询最近的学习进度
-    @Query("SELECT * FROM learning_progress ORDER BY studyDate DESC LIMIT 1")
+    @Query("SELECT * FROM learning_progress ORDER BY studyDate DESC, updatedAt DESC, id DESC LIMIT 1")
     suspend fun getLatestProgress(): LearningProgress?
+
+    // 根据周计划ID和每日计划ID查询学习进度
+    @Query("SELECT * FROM learning_progress WHERE weekPlanId = :weekPlanId AND dailyPlanId = :dailyPlanId LIMIT 1")
+    suspend fun getByWeekPlanIdAndDailyPlanId(weekPlanId: Long, dailyPlanId: Long): LearningProgress?
+
+    @Query("DELETE FROM learning_progress")
+    suspend fun deleteAll()
 }

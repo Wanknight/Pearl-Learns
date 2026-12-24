@@ -18,7 +18,10 @@ import com.example.myapp.model.MediaResource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -44,10 +47,16 @@ class MediaPlayerService private constructor(private val context: Context) {
     private var mediaSession: MediaSession? = null
     
     private val TAG = "MediaPlayerService"
-    private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
+    private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private var pollingJob: Job? = null
+    private var timedTextJob: Job? = null
     
-    // 播放状态共享流
-    private val _playbackState = MutableSharedFlow<PlaybackState>(replay = 1)
+    // 播放状态共享流（支持无阻塞 tryEmit，避免每 100ms 创建协程）
+    private val _playbackState = MutableSharedFlow<PlaybackState>(
+        replay = 1,
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
     val playbackState: SharedFlow<PlaybackState> = _playbackState.asSharedFlow()
 
     private val _timedText = MutableStateFlow<List<TimedText>>(emptyList())
@@ -100,6 +109,9 @@ class MediaPlayerService private constructor(private val context: Context) {
         override fun onPlaybackStateChanged(playbackState: Int) {
             super.onPlaybackStateChanged(playbackState)
             updatePlaybackState()
+            if (playbackState == Player.STATE_BUFFERING && pollingJob?.isActive != true) {
+                startPeriodicStateUpdates()
+            }
             
             // 检查是否播放到片段结束
             if (playbackState == Player.STATE_ENDED) {
@@ -110,6 +122,9 @@ class MediaPlayerService private constructor(private val context: Context) {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             super.onIsPlayingChanged(isPlaying)
             updatePlaybackState()
+            if (isPlaying && pollingJob?.isActive != true) {
+                startPeriodicStateUpdates()
+            }
         }
         
         override fun onPositionDiscontinuity(eventTime: Player.PositionInfo, oldEventTime: Player.PositionInfo, reason: Int) {
@@ -162,7 +177,8 @@ class MediaPlayerService private constructor(private val context: Context) {
         player?.removeListener(playerListener)
         player?.release()
         player = null
-        serviceScope.cancel()
+        // 仅取消子协程，保留单例 serviceScope 以便后续重新初始化播放器
+        serviceScope.coroutineContext.cancelChildren()
         
         Log.d(TAG, "ExoPlayer实例已释放")
     }
@@ -229,15 +245,10 @@ class MediaPlayerService private constructor(private val context: Context) {
                     .build()
             )
             
-            // 如果是片段播放，添加片段信息
-                if (startTime > 0 || endTime < Long.MAX_VALUE) {
-                    // 使用MediaItem.ClippingConfiguration设置片段播放
-                    val clippingConfiguration = MediaItem.ClippingConfiguration.Builder()
-                        .setStartPositionMs(startTime)
-                        .setEndPositionMs(if (endTime == Long.MAX_VALUE) Long.MAX_VALUE else endTime)
-                        .build()
-                    mediaItemBuilder.setClippingConfiguration(clippingConfiguration)
-                }
+            // 如果是片段播放，使用安全的 ClippingConfiguration（Long.MAX_VALUE 映射为 C.TIME_END_OF_SOURCE 避免微秒溢出）
+            buildSafeClippingConfiguration(startTime, endTime)?.let {
+                mediaItemBuilder.setClippingConfiguration(it)
+            }
 
             val subtitleConfig = mediaResource.subtitleUri
                 ?.takeIf { it.endsWith(".vtt", ignoreCase = true) }
@@ -252,21 +263,16 @@ class MediaPlayerService private constructor(private val context: Context) {
                 mediaItemBuilder.setSubtitleConfigurations(listOf(subtitleConfig))
             }
             
+            // 先保存当前媒体与片段信息，再 prepare & updatePlaybackState 避免旧值竞争
+            currentMediaResource = mediaResource
+            currentSegment = MediaSegmentInfo(mediaUri.toString(), startTime.coerceAtLeast(0L), endTime)
+
             // 设置媒体项
             player.setMediaItem(mediaItemBuilder.build())
             player.prepare()
             updatePlaybackState()
 
             loadTimedTextForResource(mediaResource)
-            
-            // 保存当前播放的媒体资源和片段信息
-            currentMediaResource = mediaResource
-            currentSegment = MediaSegmentInfo(mediaUri.toString(), startTime, endTime)
-            
-            // 如果开始时间大于0，跳转到指定位置
-            if (startTime > 0) {
-                player.seekTo(startTime)
-            }
             
             Log.d(TAG, "已从MediaResource设置媒体资源: ${mediaResource.name}, URI: $mediaUri, 来源: ${mediaResource.source}, 片段: $startTime-$endTime")
             return true
@@ -277,6 +283,7 @@ class MediaPlayerService private constructor(private val context: Context) {
     }
 
     private fun loadTimedTextForResource(mediaResource: MediaResource) {
+        timedTextJob?.cancel()
         val uriString = when (mediaResource.type) {
             MediaResource.Type.AUDIO -> mediaResource.lyricUri
             MediaResource.Type.VIDEO -> mediaResource.subtitleUri
@@ -284,7 +291,7 @@ class MediaPlayerService private constructor(private val context: Context) {
             _timedText.value = emptyList()
             return
         }
-        serviceScope.launch {
+        timedTextJob = serviceScope.launch {
             _timedText.value = TimedTextUtils.loadTimedText(context, uriString)
         }
     }
@@ -398,20 +405,14 @@ class MediaPlayerService private constructor(private val context: Context) {
                     .build()
             )
             
-            // 字幕设置功能将在后续版本中实现
-            // subtitleUri参数暂时保留，用于未来扩展
-            
+            buildSafeClippingConfiguration(startTime, endTime)?.let {
+                mediaItemBuilder.setClippingConfiguration(it)
+            }
+
+            currentSegment = MediaSegmentInfo(mediaUri.toString(), startTime.coerceAtLeast(0L), endTime)
             player.setMediaItem(mediaItemBuilder.build())
             player.prepare()
             updatePlaybackState()
-            
-            // 保存当前播放片段信息
-            currentSegment = MediaSegmentInfo(mediaUri.toString(), startTime, endTime)
-            
-            // 如果开始时间大于0，跳转到指定位置
-            if (startTime > 0) {
-                player.seekTo(startTime)
-            }
             
             Log.d(TAG, "已设置媒体资源: $resourcePath, 使用URI: $mediaUri, 片段: $startTime-$endTime")
             return true
@@ -488,17 +489,21 @@ class MediaPlayerService private constructor(private val context: Context) {
 
     private fun ensureForegroundService() {
         val intent = android.content.Intent(context, MediaPlaybackForegroundService::class.java)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            context.startForegroundService(intent)
-        } else {
-            context.startService(intent)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        } catch (e: Exception) {
+            // Android 12+ 后台自动切歌触发前台服务受限时安全降级，不崩溃
+            Log.w(TAG, "无法拉起前台播放服务（可能处于后台）: ${e.message}")
         }
     }
 
     private fun stopForegroundService() {
         val intent = android.content.Intent(context, MediaPlaybackForegroundService::class.java)
-            .setAction(MediaPlaybackForegroundService.ACTION_STOP)
-        context.startService(intent)
+        context.stopService(intent)
     }
     
     /**
@@ -508,8 +513,14 @@ class MediaPlayerService private constructor(private val context: Context) {
     fun seekForward(millis: Long) {
         getPlayer()?.let {
             val currentPosition = it.currentPosition
-            val newPosition = minOf(currentPosition + millis, it.duration)
+            val duration = it.duration
+            val newPosition = if (duration != C.TIME_UNSET && duration > 0L) {
+                minOf(currentPosition + millis, duration)
+            } else {
+                currentPosition + millis
+            }
             it.seekTo(newPosition)
+            updatePlaybackState()
         }
     }
     
@@ -522,6 +533,7 @@ class MediaPlayerService private constructor(private val context: Context) {
             val currentPosition = it.currentPosition
             val newPosition = maxOf(currentPosition - millis, 0)
             it.seekTo(newPosition)
+            updatePlaybackState()
         }
     }
     
@@ -540,6 +552,7 @@ class MediaPlayerService private constructor(private val context: Context) {
      */
     fun setPlaybackSpeed(speed: Float) {
         getPlayer()?.setPlaybackSpeed(speed)
+        updatePlaybackState()
     }
     
     /**
@@ -569,6 +582,7 @@ class MediaPlayerService private constructor(private val context: Context) {
      */
     fun seekTo(position: Long) {
         getPlayer()?.seekTo(position)
+        updatePlaybackState()
     }
     
     /**
@@ -598,22 +612,30 @@ class MediaPlayerService private constructor(private val context: Context) {
                 errorMessage = errorMessage
             )
             
-            serviceScope.launch {
-                _playbackState.emit(state)
-            }
-            
-            // 检查是否播放到片段结束
-            checkSegmentEnd(it.currentPosition)
+            _playbackState.tryEmit(state)
         }
+    }
+
+    private fun buildSafeClippingConfiguration(
+        startTime: Long,
+        endTime: Long
+    ): MediaItem.ClippingConfiguration? {
+        val safeStart = startTime.coerceAtLeast(0L)
+        val hasExplicitEnd = endTime in (safeStart + 1L) until Long.MAX_VALUE
+        if (safeStart == 0L && !hasExplicitEnd) return null
+        val safeEnd = if (hasExplicitEnd) endTime else C.TIME_END_OF_SOURCE
+        return MediaItem.ClippingConfiguration.Builder()
+            .setStartPositionMs(safeStart)
+            .setEndPositionMs(safeEnd)
+            .build()
     }
     
     /**
      * 开始定期更新播放状态，确保进度条实时更新
      */
     private fun startPeriodicStateUpdates() {
-        // 已通过Player.Listener监听主要状态变化
-        // 但在播放过程中需要定期更新进度，确保UI进度条平滑更新
-        serviceScope.launch(Dispatchers.Main) {
+        pollingJob?.cancel()
+        pollingJob = serviceScope.launch(Dispatchers.Main) {
             while (true) {
                 val currentPlayer = player ?: break
                 val shouldUpdate = currentPlayer.isPlaying || currentPlayer.playbackState == Player.STATE_BUFFERING
@@ -627,17 +649,10 @@ class MediaPlayerService private constructor(private val context: Context) {
     }
     
     /**
-     * 检查是否播放到片段结束
+     * 片段边界由 Media3 ClippingConfiguration 原生精确终止（STATE_ENDED），无需手动 seek 轮询
      */
     private fun checkSegmentEnd(currentPosition: Long) {
-        currentSegment?.let {
-            if (currentPosition >= it.endTime) {
-                // 播放到片段结束，暂停播放
-                player?.pause()
-                player?.seekTo(it.endTime)
-                updatePlaybackState()
-            }
-        }
+        // no-op: handled natively by ExoPlayer ClippingConfiguration
     }
     
     /**

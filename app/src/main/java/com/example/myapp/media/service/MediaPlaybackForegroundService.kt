@@ -7,12 +7,14 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.media3.common.Player
 import androidx.media3.session.MediaSession
-import androidx.media3.session.PlayerNotificationManager
+import androidx.media3.ui.PlayerNotificationManager
 import com.example.myapp.MainActivity
 import com.example.myapp.R
 
@@ -39,9 +41,9 @@ class MediaPlaybackForegroundService : Service() {
         player?.addListener(playerListener)
 
         ensureNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildPlaceholderNotification())
+        promoteToForeground(NOTIFICATION_ID, buildPlaceholderNotification())
 
-        val session = mediaSession ?: return
+        if (mediaSession == null) return
         val pendingIntent = PendingIntent.getActivity(
             this,
             0,
@@ -76,7 +78,11 @@ class MediaPlaybackForegroundService : Service() {
                 notification: Notification,
                 ongoing: Boolean
             ) {
-                startForeground(notificationId, notification)
+                if (ongoing) {
+                    promoteToForeground(notificationId, notification)
+                } else {
+                    stopForeground(STOP_FOREGROUND_DETACH)
+                }
             }
 
             override fun onNotificationCancelled(notificationId: Int, dismissedByUser: Boolean) {
@@ -85,15 +91,14 @@ class MediaPlaybackForegroundService : Service() {
             }
         }
 
-        notificationManager = PlayerNotificationManager.Builder(this, session, NOTIFICATION_ID, CHANNEL_ID)
+        notificationManager = PlayerNotificationManager.Builder(this, NOTIFICATION_ID, CHANNEL_ID)
             .setMediaDescriptionAdapter(adapter)
             .setNotificationListener(listener)
             .setSmallIconResourceId(R.drawable.ic_media_resources)
-            .build()
-            .also {
-                it.setUseNextAction(true)
-                it.setUsePreviousAction(true)
-                it.setUseStopAction(true)
+            .build().also { manager ->
+                manager.setUseNextAction(true)
+                manager.setUsePreviousAction(true)
+                manager.setUseStopAction(true)
             }
 
         player?.let { notificationManager?.setPlayer(it) }
@@ -108,12 +113,11 @@ class MediaPlaybackForegroundService : Service() {
                 return START_NOT_STICKY
             }
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
         notificationManager?.setPlayer(null)
-        notificationManager?.release()
         notificationManager = null
         player?.removeListener(playerListener)
         player = null
@@ -121,6 +125,15 @@ class MediaPlaybackForegroundService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun promoteToForeground(notificationId: Int, notification: Notification) {
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        } else {
+            0
+        }
+        ServiceCompat.startForeground(this, notificationId, notification, fgsType)
+    }
 
     private fun ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return

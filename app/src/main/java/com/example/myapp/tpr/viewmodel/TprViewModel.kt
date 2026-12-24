@@ -1,13 +1,17 @@
 package com.example.myapp.tpr.viewmodel
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapp.database.DailyPlan
 import com.example.myapp.database.LearningProgress
+import com.example.myapp.database.MediaSegment
 import com.example.myapp.database.WeekPlan
 import com.example.myapp.model.MediaResource
 import com.example.myapp.media.utils.MediaResourceManager
+import com.example.myapp.tpr.config.TprManifestLoader
+import com.example.myapp.tpr.mapping.TprClipMapping
 import com.example.myapp.tpr.repository.TprRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,7 +31,7 @@ class TprViewModel(
 ) : ViewModel() {
 
     private fun getCurrentDateString(): String {
-        return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     }
     // 周计划列表状态
     private val _weekPlans = MutableStateFlow<List<WeekPlan>>(emptyList())
@@ -37,9 +41,16 @@ class TprViewModel(
     private val _currentWeekPlan = MutableStateFlow<WeekPlan?>(null)
     val currentWeekPlan: StateFlow<WeekPlan?> = _currentWeekPlan.asStateFlow()
     
+    // 当前日计划
+    private val _currentDailyPlan = MutableStateFlow<DailyPlan?>(null)
+    val currentDailyPlan: StateFlow<DailyPlan?> = _currentDailyPlan.asStateFlow()
+    
     // 每日计划列表状态
     private val _dailyPlans = MutableStateFlow<List<DailyPlan>>(emptyList())
     val dailyPlans: StateFlow<List<DailyPlan>> = _dailyPlans.asStateFlow()
+
+    private val _dailyPlanDetailMediaSegments = MutableStateFlow<List<MediaSegment>>(emptyList())
+    val dailyPlanDetailMediaSegments: StateFlow<List<MediaSegment>> = _dailyPlanDetailMediaSegments.asStateFlow()
     
     // 学习进度状态
     private val _learningProgress = MutableStateFlow<LearningProgress?>(null)
@@ -48,6 +59,14 @@ class TprViewModel(
     // 总学习进度
     private val _totalProgress = MutableStateFlow(0)
     val totalProgress: StateFlow<Int> = _totalProgress.asStateFlow()
+
+    // 每周已完成天数映射（weekPlanId -> completedDaysCount）
+    private val _weekProgressMap = MutableStateFlow<Map<Long, Int>>(emptyMap())
+    val weekProgressMap: StateFlow<Map<Long, Int>> = _weekProgressMap.asStateFlow()
+
+    fun selectDailyPlan(dailyPlan: DailyPlan) {
+        _currentDailyPlan.value = dailyPlan
+    }
     
     /**
      * 加载所有周计划
@@ -85,16 +104,23 @@ class TprViewModel(
     }
     
     /**
-     * 开始周计划
+     * 开始周计划（原子化清空旧日课并从 Room 加载本周首个未完成日课，避免跨周错配与冷启动回退 D1）
      */
     fun startWeekPlan(weekPlanId: Long) {
         viewModelScope.launch {
             try {
-                val weekPlan = repository.getWeekPlanById(weekPlanId)
-                weekPlan?.let {
-                    _currentWeekPlan.value = it
-                    loadDailyPlans(it.id)
-                }
+                _currentDailyPlan.value = null
+                val weekPlan = repository.getWeekPlanById(weekPlanId) ?: return@launch
+                val plans = repository.getDailyPlansByWeekPlanId(weekPlan.id)
+                val progressList = repository.getLearningProgressByWeekPlanId(weekPlan.id)
+                val completedIds = progressList.filter { it.isCompleted || it.isSkipped }
+                    .map { it.dailyPlanId }.toSet()
+                val nextDaily = plans.firstOrNull { !completedIds.contains(it.id) }
+                    ?: plans.minByOrNull { it.dayNumber }
+                _currentWeekPlan.value = weekPlan
+                _dailyPlans.value = plans
+                _learningProgress.value = progressList.lastOrNull()
+                _currentDailyPlan.value = nextDaily
             } catch (e: Exception) {
                 Log.e("TprViewModel", "Failed to start week plan $weekPlanId: ${e.message}", e)
             }
@@ -106,39 +132,112 @@ class TprViewModel(
      */
     fun completeDailyLearning(dailyPlanId: Long, studyDuration: Int) {
         viewModelScope.launch {
+            val currentWeekId = _currentWeekPlan.value?.id ?: return@launch
+            completeDailyLearningAndWait(currentWeekId, dailyPlanId, studyDuration)
+        }
+    }
+
+    /**
+     * 挂起完成每日学习（确保数据库落库并刷新总进度后，调用方再跳转或刷新首页）
+     */
+    suspend fun completeDailyLearningAndWait(weekPlanId: Long, dailyPlanId: Long, studyDuration: Int) {
+        try {
+            val currentDate = getCurrentDateString()
+            val progress = repository.upsertTodayProgress(
+                weekPlanId = weekPlanId,
+                dailyPlanId = dailyPlanId,
+                studyDate = currentDate,
+                isCompleted = true,
+                isSkipped = false,
+                studyDuration = studyDuration
+            )
+            _learningProgress.value = progress
+            checkAndUnlockNextDay(dailyPlanId, weekPlanId)
+            checkAndUnlockNextWeek(weekPlanId)
+            recalculateProgressSync()
+        } catch (e: Exception) {
+            Log.e("TprViewModel", "Failed to complete daily learning for plan $dailyPlanId: ${e.message}", e)
+        }
+    }
+
+    fun startTodayLesson() {
+        viewModelScope.launch {
             try {
-                // 获取当前日期
-                val currentDate = getCurrentDateString()
-                val currentWeekId = _currentWeekPlan.value?.id ?: return@launch
-                
-                // 创建学习进度记录
-                val progress = LearningProgress(
-                    weekPlanId = currentWeekId,
-                    dailyPlanId = dailyPlanId,
-                    isCompleted = true,
-                    isSkipped = false,
-                    studyDate = currentDate,
-                    studyDuration = studyDuration
-                )
-                
-                // 保存学习进度
-                repository.insertLearningProgress(progress)
-                
-                // 更新当前学习进度状态
-                _learningProgress.value = progress
-                
-                // 检查是否需要解锁下一天
-                checkAndUnlockNextDay(dailyPlanId, currentWeekId)
-                
-                // 检查是否需要解锁下一周
-                checkAndUnlockNextWeek(currentWeekId)
-                
-                // 更新总学习进度
-                calculateTotalProgress()
+                _currentDailyPlan.value = null
+                val allWeekPlans = repository.getAllWeekPlans()
+                val unlocked = allWeekPlans.filter { !it.isLocked }
+                var selectedWeek: WeekPlan? = null
+                var selectedPlans: List<DailyPlan> = emptyList()
+                var selectedDaily: DailyPlan? = null
+                var latestProgress: LearningProgress? = null
+
+                for (week in unlocked) {
+                    val plans = repository.getDailyPlansByWeekPlanId(week.id)
+                    val progressList = repository.getLearningProgressByWeekPlanId(week.id)
+                    val completedIds = progressList.filter { it.isCompleted || it.isSkipped }
+                        .map { it.dailyPlanId }.toSet()
+                    val unfinished = plans.firstOrNull { !completedIds.contains(it.id) }
+                    if (unfinished != null) {
+                        selectedWeek = week
+                        selectedPlans = plans
+                        selectedDaily = unfinished
+                        latestProgress = progressList.lastOrNull()
+                        break
+                    }
+                }
+
+                if (selectedWeek == null && unlocked.isNotEmpty()) {
+                    selectedWeek = unlocked.last()
+                    selectedPlans = repository.getDailyPlansByWeekPlanId(selectedWeek.id)
+                    selectedDaily = selectedPlans.lastOrNull()
+                    latestProgress = repository.getLearningProgressByWeekPlanId(selectedWeek.id).lastOrNull()
+                }
+
+                if (selectedWeek != null) {
+                    _currentWeekPlan.value = selectedWeek
+                    _dailyPlans.value = selectedPlans
+                    _learningProgress.value = latestProgress
+                    _currentDailyPlan.value = selectedDaily
+                }
             } catch (e: Exception) {
-                Log.e("TprViewModel", "Failed to complete daily learning for plan $dailyPlanId: ${e.message}", e)
+                Log.e("TprViewModel", "Failed to start today lesson: ${e.message}", e)
             }
         }
+    }
+
+    fun resetAllProgress(onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                repository.resetAllProgress()
+                _currentDailyPlan.value = null
+                _learningProgress.value = null
+                _weekPlans.value = repository.getAllWeekPlans()
+                recalculateProgressSync()
+                onDone()
+            } catch (e: Exception) {
+                Log.e("TprViewModel", "Failed to reset progress: ${e.message}", e)
+            }
+        }
+    }
+
+    private suspend fun recalculateProgressSync() {
+        val allWeekPlans = repository.getAllWeekPlans()
+        _weekPlans.value = allWeekPlans
+        var totalPlans = 0
+        var completedPlans = 0
+        val perWeekMap = mutableMapOf<Long, Int>()
+        for (weekPlan in allWeekPlans) {
+            val dailyPlans = repository.getDailyPlansByWeekPlanId(weekPlan.id)
+            totalPlans += dailyPlans.size
+            val progressList = repository.getLearningProgressByWeekPlanId(weekPlan.id)
+            val completedIds = progressList.filter { it.isCompleted || it.isSkipped }
+                .map { it.dailyPlanId }.toSet()
+            val weekDone = dailyPlans.count { completedIds.contains(it.id) }
+            perWeekMap[weekPlan.id] = weekDone
+            completedPlans += weekDone
+        }
+        _weekProgressMap.value = perWeekMap
+        _totalProgress.value = if (totalPlans > 0) (completedPlans * 100) / totalPlans else 0
     }
     
     /**
@@ -150,20 +249,15 @@ class TprViewModel(
                 // 获取当前日期
                 val currentDate = getCurrentDateString()
                 val currentWeekId = _currentWeekPlan.value?.id ?: return@launch
-                
-                // 创建学习进度记录（标记为跳过）
-                val progress = LearningProgress(
+
+                val progress = repository.upsertTodayProgress(
                     weekPlanId = currentWeekId,
                     dailyPlanId = dailyPlanId,
+                    studyDate = currentDate,
                     isCompleted = false,
-                    isSkipped = true,
-                    studyDate = currentDate
+                    isSkipped = true
                 )
-                
-                // 保存学习进度
-                repository.insertLearningProgress(progress)
-                
-                // 更新当前学习进度状态
+
                 _learningProgress.value = progress
                 
                 // 检查是否需要解锁下一天
@@ -189,26 +283,96 @@ class TprViewModel(
                 // 获取当前日期
                 val currentDate = getCurrentDateString()
                 val currentWeekId = _currentWeekPlan.value?.id ?: return@launch
-                
-                // 创建学习进度记录（标记为顺延）
-                val progress = LearningProgress(
+
+                val progress = repository.upsertTodayProgress(
                     weekPlanId = currentWeekId,
                     dailyPlanId = dailyPlanId,
+                    studyDate = currentDate,
                     isCompleted = false,
                     isSkipped = false,
-                    studyDate = currentDate,
                     isExtended = true
                 )
-                
-                // 保存学习进度
-                repository.insertLearningProgress(progress)
-                
-                // 更新当前学习进度状态
+
                 _learningProgress.value = progress
             } catch (e: Exception) {
                 Log.e("TprViewModel", "Failed to extend daily learning for plan $dailyPlanId: ${e.message}", e)
             }
         }
+    }
+
+    /**
+     * 结算页「明天再巩固一天」：保留已获得的星星与连续打卡，将当天重置为待巩固状态，明天自动重练今天内容
+     */
+    suspend fun markDayForExtraPracticeAndWait(weekPlanId: Long, dailyPlanId: Long) {
+        try {
+            val currentDate = getCurrentDateString()
+            val progress = repository.upsertTodayProgress(
+                weekPlanId = weekPlanId,
+                dailyPlanId = dailyPlanId,
+                studyDate = currentDate,
+                isCompleted = false,
+                isSkipped = false,
+                isExtended = true
+            )
+            _learningProgress.value = progress
+            recalculateProgressSync()
+        } catch (e: Exception) {
+            Log.e("TprViewModel", "Failed to mark extra practice for plan $dailyPlanId: ${e.message}", e)
+        }
+    }
+
+    fun loadDailyPlanDetailMedia(context: Context, dailyPlan: DailyPlan) {
+        viewModelScope.launch {
+            try {
+                val weekPlan = repository.getWeekPlanById(dailyPlan.weekPlanId) ?: run {
+                    _dailyPlanDetailMediaSegments.value = emptyList()
+                    return@launch
+                }
+                val loader = TprManifestLoader(context)
+                val manifest = loader.loadWeekManifest(weekPlan.stageId, weekPlan.weekNumber)
+                val clipsForDay = manifest.clips.filter { it.dayNo == dailyPlan.dayNumber }
+                val seeds = clipsForDay.mapIndexed { index, clip ->
+                    TprClipMapping.toMediaSeed(clip, index)
+                }
+
+                // 若清单存在片段，始终按最新清单同步（确保显示清晰的英文+中文词名与准确时间区间）
+                if (seeds.isNotEmpty()) {
+                    _dailyPlanDetailMediaSegments.value = repository.ensureDailyPlanMediaFromSeeds(dailyPlan.id, seeds)
+                } else {
+                    _dailyPlanDetailMediaSegments.value = repository.getMediaSegmentsByDailyPlanId(dailyPlan.id)
+                }
+            } catch (e: Exception) {
+                Log.e("TprViewModel", "Failed to load daily plan media: ${e.message}", e)
+                _dailyPlanDetailMediaSegments.value = emptyList()
+            }
+        }
+    }
+
+    suspend fun getMediaResourceForId(mediaResourceId: Long): MediaResource? {
+        val entity = repository.getMediaResourceEntityById(mediaResourceId) ?: return null
+        return with(com.example.myapp.media.catalog.MediaCatalogNormalizer) { entity.toDomainModel() }
+    }
+
+    suspend fun loadWeeklyReport(profile: com.example.myapp.profile.ChildProfile): com.example.myapp.tpr.ui.WeeklyReport {
+        val targetWeek = _currentWeekPlan.value ?: _weekPlans.value.firstOrNull() ?: repository.getAllWeekPlans().firstOrNull()
+        val progressList = targetWeek?.let {
+            repository.getLearningProgressByWeekPlanId(it.id)
+        }.orEmpty()
+        val completedCount = progressList.count { it.isCompleted }
+        val totalMins = progressList.sumOf { it.studyDuration.coerceAtLeast(0) }
+        val vocabCount = targetWeek?.coreVocabulary
+            ?.split(',')
+            ?.count { it.isNotBlank() } ?: 0
+        return com.example.myapp.tpr.ui.WeeklyReport(
+            weekNumber = targetWeek?.weekNumber ?: 1,
+            studyDays = completedCount,
+            totalMinutes = totalMins,
+            vocabularyLearned = if (completedCount > 0) vocabCount else 0,
+            consecutiveDays = profile.consecutiveDays,
+            starsEarned = profile.totalStars,
+            completedWeekdayIndices = profile.completedWeekdaysInCurrentWeek(),
+            unlockedStickersCount = profile.unlockedStickers.size
+        )
     }
     
     /**
@@ -246,11 +410,17 @@ class TprViewModel(
                     // 获取当前周的所有学习进度
                     val progressList = repository.getLearningProgressByWeekPlanId(currentWeekId)
                     
-                    // 检查是否所有每日计划都已完成或跳过
-                    if (progressList.size == dailyPlans.size && progressList.all { it.isCompleted || it.isSkipped }) {
-                        // 当前周已完成，解锁下一周
+                    val pushDailyPlanIds = dailyPlans.filter { it.isKeyDay }.map { it.id }.toSet()
+                    val completedDailyPlanIds = progressList.filter { it.isCompleted || it.isSkipped }.map { it.dailyPlanId }.toSet()
+
+                    if (pushDailyPlanIds.isNotEmpty() && completedDailyPlanIds.containsAll(pushDailyPlanIds)) {
+                        // 当前周已完成，按同阶段解锁下一周
                         val nextWeekNumber = currentWeekPlan.weekNumber + 1
-                        val nextWeekPlan = repository.getWeekPlanByWeekNumber(nextWeekNumber)
+                        val nextWeekPlan = repository.getWeekPlanByStageAndWeekNumber(
+                            currentWeekPlan.subjectId,
+                            currentWeekPlan.stageId,
+                            nextWeekNumber
+                        ) ?: repository.getWeekPlanByWeekNumber(nextWeekNumber)
                         
                         if (nextWeekPlan != null && nextWeekPlan.isLocked) {
                             // 更新下一周的锁定状态
@@ -278,6 +448,7 @@ class TprViewModel(
                 val allWeekPlans = _weekPlans.value
                 var totalPlans = 0
                 var completedPlans = 0
+                val perWeekMap = mutableMapOf<Long, Int>()
                 
                 // 遍历所有周计划
                 for (weekPlan in allWeekPlans) {
@@ -286,8 +457,12 @@ class TprViewModel(
                     
                     // 获取该周的学习进度
                     val progressList = repository.getLearningProgressByWeekPlanId(weekPlan.id)
-                    completedPlans += progressList.count { it.isCompleted || it.isSkipped }
+                    val completedDailyPlanIds = progressList.filter { it.isCompleted || it.isSkipped }.map { it.dailyPlanId }.toSet()
+                    val weekDone = dailyPlans.count { completedDailyPlanIds.contains(it.id) }
+                    perWeekMap[weekPlan.id] = weekDone
+                    completedPlans += weekDone
                 }
+                _weekProgressMap.value = perWeekMap
                 
                 // 计算总进度百分比
                 if (totalPlans > 0) {

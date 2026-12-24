@@ -35,6 +35,15 @@ interface MediaSegmentDao {
      */
     @Query("SELECT * FROM media_segments WHERE mediaResourceId = :mediaResourceId ORDER BY orderIndex")
     suspend fun getByMediaResourceId(mediaResourceId: Long): List<MediaSegment>
+
+    @Query("""
+        SELECT * FROM media_segments
+        WHERE mediaResourceId = :mediaResourceId
+          AND startTime = :startTime
+          AND endTime = :endTime
+        LIMIT 1
+    """)
+    suspend fun getByResourceAndTimes(mediaResourceId: Long, startTime: Long, endTime: Long): MediaSegment?
     
     /**
      * 查询所有媒体片段

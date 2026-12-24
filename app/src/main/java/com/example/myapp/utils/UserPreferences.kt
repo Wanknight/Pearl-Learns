@@ -1,0 +1,183 @@
+package com.example.myapp.utils
+
+import android.content.Context
+import android.content.SharedPreferences
+
+class UserPreferences internal constructor(private val prefs: SharedPreferences) {
+    constructor(context: Context) : this(
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    )
+    
+    var hasCompletedOnboarding: Boolean
+        get() = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+        set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, value).apply()
+    
+    var fontSizeScale: Float
+        get() = prefs.getFloat(KEY_FONT_SIZE_SCALE, 1.0f)
+        set(value) = prefs.edit().putFloat(KEY_FONT_SIZE_SCALE, value).apply()
+    
+    var isDarkMode: Boolean
+        get() = prefs.getBoolean(KEY_DARK_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_DARK_MODE, value).apply()
+    
+    var isEyeProtectionMode: Boolean
+        get() = prefs.getBoolean(KEY_EYE_PROTECTION, false)
+        set(value) = prefs.edit().putBoolean(KEY_EYE_PROTECTION, value).apply()
+
+    var soundEffectsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SOUND_EFFECTS_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_SOUND_EFFECTS_ENABLED, value).apply()
+
+    var animationsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ANIMATIONS_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_ANIMATIONS_ENABLED, value).apply()
+
+    var babyNickname: String
+        get() = prefs.getString(KEY_BABY_NICKNAME, "小宝贝") ?: "小宝贝"
+        set(value) = prefs.edit().putString(KEY_BABY_NICKNAME, value).apply()
+
+    var babyAgeMonths: Int
+        get() = prefs.getInt(KEY_BABY_AGE_MONTHS, 15)
+        set(value) = prefs.edit().putInt(KEY_BABY_AGE_MONTHS, value).apply()
+
+    var activeSubjectId: String
+        get() = prefs.getString(KEY_ACTIVE_SUBJECT_ID, "english_tpr") ?: "english_tpr"
+        set(value) = prefs.edit().putString(KEY_ACTIVE_SUBJECT_ID, value).apply()
+
+    val completedStudyDatesIso: Set<String>
+        get() = prefs.getStringSet(KEY_COMPLETED_STUDY_DATES, emptySet())?.toSet().orEmpty()
+
+    val unlockedStickers: Set<String>
+        get() = prefs.getStringSet(KEY_UNLOCKED_STICKERS, emptySet())?.toSet().orEmpty()
+
+    fun recordStudyDateIso(dateIso: String) {
+        if (dateIso.isBlank()) return
+        val updated = (completedStudyDatesIso + dateIso).toSortedSet()
+        prefs.edit().putStringSet(KEY_COMPLETED_STUDY_DATES, updated).apply()
+    }
+
+    fun unlockSticker(stickerId: String) {
+        if (stickerId.isBlank()) return
+        val updated = unlockedStickers + stickerId
+        prefs.edit().putStringSet(KEY_UNLOCKED_STICKERS, updated).apply()
+    }
+
+    fun clearStudyHistory() {
+        prefs.edit()
+            .remove(KEY_COMPLETED_STUDY_DATES)
+            .remove(KEY_UNLOCKED_STICKERS)
+            .apply()
+    }
+
+    var preferShortActivityLesson: Boolean
+        get() = prefs.getBoolean(KEY_PREFER_SHORT_ACTIVITY, false)
+        set(value) = prefs.edit().putBoolean(KEY_PREFER_SHORT_ACTIVITY, value).apply()
+
+    var otaManifestUrl: String
+        get() = prefs.getString(KEY_OTA_MANIFEST_URL, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_OTA_MANIFEST_URL, value.trim()).apply()
+
+    var isKidLockEnabled: Boolean
+        get() = prefs.getBoolean(KEY_KID_LOCK_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_KID_LOCK_ENABLED, value).apply()
+    
+    var dailyGoalMinutes: Int
+        get() = prefs.getInt(KEY_DAILY_GOAL_MINUTES, 10)
+        set(value) = prefs.edit().putInt(KEY_DAILY_GOAL_MINUTES, value).apply()
+    
+    var weeklyGoalDays: Int
+        get() = prefs.getInt(KEY_WEEKLY_GOAL_DAYS, 5)
+        set(value) = prefs.edit().putInt(KEY_WEEKLY_GOAL_DAYS, value).apply()
+    
+    var totalVocabularyGoal: Int
+        get() = prefs.getInt(KEY_TOTAL_VOCABULARY_GOAL, 100)
+        set(value) = prefs.edit().putInt(KEY_TOTAL_VOCABULARY_GOAL, value).apply()
+    
+    var totalStars: Int
+        get() = prefs.getInt(KEY_TOTAL_STARS, 0)
+        set(value) = prefs.edit().putInt(KEY_TOTAL_STARS, value).apply()
+    
+    var consecutiveDays: Int
+        get() = prefs.getInt(KEY_CONSECUTIVE_DAYS, 0)
+        set(value) = prefs.edit().putInt(KEY_CONSECUTIVE_DAYS, value).apply()
+    
+    var lastStudyDate: Long
+        get() = prefs.getLong(KEY_LAST_STUDY_DATE, 0)
+        set(value) = prefs.edit().putLong(KEY_LAST_STUDY_DATE, value).apply()
+
+    var curriculumSeedVersion: Int
+        get() = prefs.getInt(KEY_CURRICULUM_SEED_VERSION, 0)
+        set(value) = prefs.edit().putInt(KEY_CURRICULUM_SEED_VERSION, value).apply()
+    
+    fun addStars(count: Int) {
+        totalStars = totalStars + count
+    }
+    
+    fun updateConsecutiveDays() {
+        val today = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val lastDate = lastStudyDate
+        if (lastDate == 0L) {
+            consecutiveDays = 1
+            lastStudyDate = today
+            return
+        }
+
+        // 计算自然日差值，避免同一天重复累加以及隔天未重置的边界问题
+        val oneDayMs = 24 * 60 * 60 * 1000L
+        val diffDays = kotlin.math.round((today - lastDate).toDouble() / oneDayMs).toLong()
+
+        when {
+            diffDays == 0L -> {
+                // 同一天再次学习，不重复增加连续天数
+            }
+            diffDays == 1L -> {
+                consecutiveDays++
+            }
+            diffDays > 1L -> {
+                consecutiveDays = 1
+            }
+        }
+
+        lastStudyDate = today
+    }
+    
+    companion object {
+        private const val PREFS_NAME = "user_preferences"
+        private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+        private const val KEY_FONT_SIZE_SCALE = "font_size_scale"
+        private const val KEY_DARK_MODE = "dark_mode"
+        private const val KEY_EYE_PROTECTION = "eye_protection"
+        private const val KEY_SOUND_EFFECTS_ENABLED = "sound_effects_enabled"
+        private const val KEY_ANIMATIONS_ENABLED = "animations_enabled"
+        private const val KEY_BABY_NICKNAME = "baby_nickname"
+        private const val KEY_BABY_AGE_MONTHS = "baby_age_months"
+        private const val KEY_KID_LOCK_ENABLED = "kid_lock_enabled"
+        private const val KEY_DAILY_GOAL_MINUTES = "daily_goal_minutes"
+        private const val KEY_WEEKLY_GOAL_DAYS = "weekly_goal_days"
+        private const val KEY_TOTAL_VOCABULARY_GOAL = "total_vocabulary_goal"
+        private const val KEY_TOTAL_STARS = "total_stars"
+        private const val KEY_CONSECUTIVE_DAYS = "consecutive_days"
+        private const val KEY_LAST_STUDY_DATE = "last_study_date"
+        private const val KEY_CURRICULUM_SEED_VERSION = "curriculum_seed_version"
+        private const val KEY_ACTIVE_SUBJECT_ID = "active_subject_id"
+        private const val KEY_COMPLETED_STUDY_DATES = "completed_study_dates_iso"
+        private const val KEY_UNLOCKED_STICKERS = "unlocked_stickers"
+        private const val KEY_PREFER_SHORT_ACTIVITY = "prefer_short_activity_lesson"
+        private const val KEY_OTA_MANIFEST_URL = "ota_manifest_url"
+        
+        @Volatile
+        private var INSTANCE: UserPreferences? = null
+        
+        fun getInstance(context: Context): UserPreferences {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: UserPreferences(context.applicationContext).also { INSTANCE = it }
+            }
+        }
+    }
+}

@@ -3,6 +3,7 @@ package com.example.myapp.media.test
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.example.myapp.media.service.MediaPlayerService
 import com.example.myapp.model.MediaResource
 import kotlinx.coroutines.Job
@@ -24,12 +25,16 @@ class PlaybackStateTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         mediaPlayerService = MediaPlayerService.getInstance(context)
-        mediaPlayerService.initializePlayer()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            mediaPlayerService.initializePlayer()
+        }
     }
 
     @After
     fun tearDown() {
-        MediaPlayerService.destroyInstance()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            MediaPlayerService.destroyInstance()
+        }
     }
 
     @Test
@@ -54,9 +59,13 @@ class PlaybackStateTest {
                 }
             }
 
-            mediaPlayerService.play()
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                mediaPlayerService.play()
+            }
             delay(300)
-            mediaPlayerService.pause()
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                mediaPlayerService.pause()
+            }
             delay(200)
 
             job.cancel()
@@ -80,9 +89,13 @@ class PlaybackStateTest {
         val success = mediaPlayerService.setMediaItemFromResource(testResource)
         assertTrue(success)
 
-        mediaPlayerService.play()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            mediaPlayerService.play()
+        }
         Thread.sleep(400)
-        mediaPlayerService.pause()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            mediaPlayerService.pause()
+        }
 
         runBlocking {
             val last = mediaPlayerService.playbackState.replayCache.lastOrNull()
@@ -114,9 +127,13 @@ class PlaybackStateTest {
                 }
             }
 
-            mediaPlayerService.play()
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                mediaPlayerService.play()
+            }
             delay(200)
-            mediaPlayerService.pause()
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                mediaPlayerService.pause()
+            }
             delay(200)
 
             job.cancel()

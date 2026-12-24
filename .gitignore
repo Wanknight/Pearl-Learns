@@ -1,5 +1,6 @@
 .trae
 app/build
+build
 app/src/main/assets
 resources
 android_env_config.ps1
@@ -12,3 +13,13 @@ docs
 .idea
 tools
 openspec
+local.properties
+keystore.properties
+*.jks
+*.keystore
+dist/
+debug.log
+logs/
+test_screenshots/
+screenshot.png
+ui*.xml

@@ -1,13 +1,19 @@
 package com.example.myapp.database
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
  * 媒体资源数据库实体类
  * 用于在Room数据库中存储音视频资源信息
  */
-@Entity(tableName = "media_resources")
+@Entity(
+    tableName = "media_resources",
+    indices = [
+        Index(value = ["path"], unique = true)
+    ]
+)
 data class MediaResourceEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,

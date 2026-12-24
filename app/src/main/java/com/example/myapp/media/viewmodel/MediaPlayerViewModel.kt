@@ -1,8 +1,11 @@
 package com.example.myapp.media.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapp.media.service.MediaPlayerService
+import com.example.myapp.media.utils.LyricsParser
+import com.example.myapp.media.utils.SongLyrics
 import com.example.myapp.media.utils.TimedText
 import com.example.myapp.model.MediaResource
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +65,12 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
     private val _timedText = MutableStateFlow<List<TimedText>>(emptyList())
     val timedText: StateFlow<List<TimedText>> = _timedText.asStateFlow()
 
+    private val _songLyrics = MutableStateFlow<SongLyrics?>(null)
+    val songLyrics: StateFlow<SongLyrics?> = _songLyrics.asStateFlow()
+
+    private var lyricsLoaded = false
+    private var observersStarted = false
+
     private var lastPlaybackStatus: MediaPlayerService.PlaybackStatus? = null
     private val shuffleHistory = ArrayDeque<Int>()
     private val shuffleRandom = Random()
@@ -71,9 +80,19 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
      */
     fun initializePlayer() {
         mediaPlayerService.initializePlayer()
-        // 监听播放状态变化
-        observePlaybackState()
-        observeTimedText()
+        if (!observersStarted) {
+            observersStarted = true
+            observePlaybackState()
+            observeTimedText()
+        }
+    }
+
+    fun loadLyrics(context: Context) {
+        if (lyricsLoaded) return
+        viewModelScope.launch {
+            LyricsParser.loadLyrics(context)
+            lyricsLoaded = true
+        }
     }
     
     /**
@@ -105,6 +124,30 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
         _playbackQueue.value.currentOrNull()?.let { startPlayback(it, PlaybackUiState.DETAIL) }
     }
 
+    /**
+     * 首页「一键磨耳朵」：在后台以循环模式播放本周主题儿歌及歌单，不打断当前页面
+     */
+    fun startQuickEarTraining(resources: List<MediaResource>, preferredSongKeyword: String?) {
+        val audioList = resources.filter { it.type == MediaResource.Type.AUDIO }
+        if (audioList.isEmpty()) return
+        val keyword = preferredSongKeyword.orEmpty()
+            .replace(Regex("^\\d+\\.?"), "")
+            .trim()
+        val matched = if (keyword.isNotBlank()) {
+            audioList.firstOrNull {
+                it.name.contains(keyword, ignoreCase = true) ||
+                    keyword.contains(it.name.replace(Regex("^\\d+\\.?"), "").trim(), ignoreCase = true)
+            }
+        } else {
+            null
+        } ?: audioList.first()
+
+        _playbackMode.value = if (audioList.size == 1) PlaybackMode.SINGLE_REPEAT else PlaybackMode.LIST_REPEAT
+        _playbackQueue.value = PlaybackQueue.fromSelection(audioList, matched)
+        shuffleHistory.clear()
+        _playbackQueue.value.currentOrNull()?.let { startPlayback(it, PlaybackUiState.MINI) }
+    }
+
     fun togglePlaybackMode() {
         _playbackMode.value = when (_playbackMode.value) {
             PlaybackMode.SINGLE_REPEAT -> PlaybackMode.LIST_REPEAT
@@ -129,10 +172,24 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
             if (uiStateAfterStart != null) {
                 _uiState.value = uiStateAfterStart
             }
+            loadLyricsForMedia(mediaResource.name)
         } else {
             _error.value = "无法播放该资源"
         }
         _isLoading.value = false
+    }
+
+    private fun loadLyricsForMedia(mediaName: String) {
+        val cleanName = mediaName
+            .replace(Regex("^\\d+\\.\\s*"), "")
+            .removeSuffix(".mp3")
+            .removeSuffix(".mp4")
+            .removeSuffix(" (Animated Version)")
+            .removeSuffix(" (Speeding Up)")
+            .removeSuffix(" #4")
+            .trim()
+        
+        _songLyrics.value = LyricsParser.getLyrics(cleanName)
     }
 
     /**
@@ -174,10 +231,17 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
      */
     fun playMediaSegmentFromResource(mediaResource: MediaResource, startTime: Long, endTime: Long) {
         _isLoading.value = true
+        _error.value = null
+        _playbackQueue.value = PlaybackQueue.single(mediaResource)
+        shuffleHistory.clear()
         val success = mediaPlayerService.setMediaItemFromResourceWithSegment(mediaResource, startTime, endTime)
         if (success) {
             mediaPlayerService.play()
             _currentMediaResource.value = mediaResource
+            _uiState.value = PlaybackUiState.DETAIL
+            loadLyricsForMedia(mediaResource.name)
+        } else {
+            _error.value = "无法播放该媒体片段"
         }
         _isLoading.value = false
     }
@@ -361,6 +425,10 @@ class MediaPlayerViewModel(private val mediaPlayerService: MediaPlayerService) :
         }
     }
     
+    fun seekTo(position: Long) {
+        mediaPlayerService.seekTo(position)
+    }
+
     /**
      * 清除错误信息
      */

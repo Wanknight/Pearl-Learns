@@ -62,6 +62,9 @@ interface MediaResourceDao {
     // 根据标题、阶段、类型更新收藏状态
     @Query("UPDATE media_resources SET isFavorite = :isFavorite WHERE title = :title AND stage = :stage AND type = :type")
     suspend fun updateFavoriteStatusByKey(title: String, stage: String, type: String, isFavorite: Boolean): Int
+
+    @Query("SELECT * FROM media_resources WHERE path = :path LIMIT 1")
+    suspend fun getByPath(path: String): MediaResourceEntity?
     
     // 根据关键词搜索媒体资源
     @Query("SELECT * FROM media_resources WHERE title LIKE '%' || :keyword || '%' OR source LIKE '%' || :keyword || '%' OR theme LIKE '%' || :keyword || '%' OR stage LIKE '%' || :keyword || '%' ORDER BY title ASC")

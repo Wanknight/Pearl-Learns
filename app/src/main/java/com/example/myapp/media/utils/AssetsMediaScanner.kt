@@ -45,7 +45,11 @@ class AssetsMediaScanner(private val context: Context) {
                 if (!isSupportedMediaFile(extension, type)) return@forEach
 
                 val name = fileName.substringBeforeLast('.')
-                val uri = "asset:///$assetPath/$fileName"
+                val relativePath = "$assetPath/$fileName"
+                val uri = "asset:///$relativePath"
+                val cleanTitle = com.example.myapp.media.catalog.MediaCatalogNormalizer.cleanDisplayTitle(name)
+                val durationSec = com.example.myapp.media.catalog.MediaCatalogNormalizer
+                    .resolveAssetDurationSeconds(context, relativePath, name)
 
                 val lyricUri = if (type == MediaResource.Type.AUDIO) {
                     findAssetSidecarUri(files, assetPath, name, lyricExtensions)
@@ -62,10 +66,12 @@ class AssetsMediaScanner(private val context: Context) {
                 resources.add(
                     MediaResource(
                         id = uri,
-                        name = name,
+                        name = cleanTitle,
                         type = type,
                         uri = uri,
                         source = MediaResource.Source.ASSETS,
+                        duration = durationSec,
+                        theme = com.example.myapp.media.catalog.MediaCatalogNormalizer.inferThemeLabel(cleanTitle),
                         stage = stage,
                         subtitleUri = subtitleUri,
                         lyricUri = lyricUri
@@ -90,9 +96,9 @@ class AssetsMediaScanner(private val context: Context) {
         baseName: String,
         extensions: List<String>
     ): String? {
-        val matchExt = extensions.firstOrNull { ext ->
-            siblingFiles.any { it.equals("$baseName.$ext", ignoreCase = true) }
+        val matchedFile = extensions.firstNotNullOfOrNull { ext ->
+            siblingFiles.firstOrNull { it.equals("$baseName.$ext", ignoreCase = true) }
         } ?: return null
-        return "asset:///$assetDir/$baseName.$matchExt"
+        return "asset:///$assetDir/$matchedFile"
     }
 }
