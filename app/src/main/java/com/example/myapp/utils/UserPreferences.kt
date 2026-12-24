@@ -77,6 +77,11 @@ class UserPreferences internal constructor(private val prefs: SharedPreferences)
         get() = prefs.getString(KEY_OTA_MANIFEST_URL, "") ?: ""
         set(value) = prefs.edit().putString(KEY_OTA_MANIFEST_URL, value.trim()).apply()
 
+    /** 可选：开发者本机填入的 Fine-grained GitHub Token（仅限本机存储，用于应用内直推 Issue API） */
+    var githubFeedbackToken: String
+        get() = prefs.getString(KEY_GITHUB_FEEDBACK_TOKEN, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_GITHUB_FEEDBACK_TOKEN, value.trim()).apply()
+
     var isKidLockEnabled: Boolean
         get() = prefs.getBoolean(KEY_KID_LOCK_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_KID_LOCK_ENABLED, value).apply()
@@ -170,6 +175,7 @@ class UserPreferences internal constructor(private val prefs: SharedPreferences)
         private const val KEY_UNLOCKED_STICKERS = "unlocked_stickers"
         private const val KEY_PREFER_SHORT_ACTIVITY = "prefer_short_activity_lesson"
         private const val KEY_OTA_MANIFEST_URL = "ota_manifest_url"
+        private const val KEY_GITHUB_FEEDBACK_TOKEN = "github_feedback_token"
         
         @Volatile
         private var INSTANCE: UserPreferences? = null

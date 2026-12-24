@@ -416,6 +416,7 @@ fun PearlAppShell(
                     SettingsScreen(
                         profileStore = profileStore,
                         otaUpdateManager = container.otaUpdateManager,
+                        feedbackManager = container.feedbackManager,
                         userPreferences = container.userPreferences,
                         onBack = { navController.popBackStack() },
                         onClearData = {

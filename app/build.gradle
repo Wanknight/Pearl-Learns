@@ -18,8 +18,12 @@ android {
         applicationId "com.example.myapp"
         minSdk 24
         targetSdk 34
-        versionCode 3
-        versionName "1.2"
+        // 版本号规范：MAJOR.MINOR.PATCH (X.Y.ZZ)
+        // - ZZ (00-99)：功能优化与 Bug 修复递增
+        // - Y：新增功能模块递增（ZZ 归零为 00）
+        // - X：大版本架构/阶段迭代递增（Y.ZZ 归零为 0.00）
+        versionCode 4
+        versionName "1.3.00"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }

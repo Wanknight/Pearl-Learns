@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.savedstate.SavedStateRegistryOwner
 import com.example.myapp.activity.ActivityAssetRepository
 import com.example.myapp.activity.ActivitySessionStore
+import com.example.myapp.feedback.FeedbackManager
 import com.example.myapp.ota.OtaUpdateManager
 import com.example.myapp.coursepackage.CoursePackageImporter
 import com.example.myapp.curriculum.ImportedDatabaseCourseProvider
@@ -36,6 +37,7 @@ class AppContainer(context: Context) {
     val activitySessionStore: ActivitySessionStore by lazy { ActivitySessionStore(appContext) }
     val activityAssetRepository: ActivityAssetRepository by lazy { ActivityAssetRepository(appContext) }
     val otaUpdateManager: OtaUpdateManager by lazy { OtaUpdateManager(appContext) }
+    val feedbackManager: FeedbackManager by lazy { FeedbackManager(appContext) }
 
     val tprRepository: TprRepository by lazy { TprRepository(database) }
     val mediaResourceRepository: MediaResourceRepository by lazy { MediaResourceRepository(database) }
