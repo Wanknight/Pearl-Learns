@@ -255,6 +255,6 @@ class OtaUpdateManager(context: Context) {
 
     companion object {
         const val DEFAULT_GITHUB_MANIFEST_URL =
-            "https://github.com/panknight/Pearl-Learns/releases/latest/download/latest.json"
+            "https://github.com/Wanknight/Pearl-Learns/releases/latest/download/latest.json"
     }
 }
