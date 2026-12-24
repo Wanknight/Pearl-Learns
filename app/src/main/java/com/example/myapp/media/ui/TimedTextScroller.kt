@@ -33,13 +33,15 @@ fun TimedTextScroller(
     val currentIndex by remember(timedText, currentPositionMs) {
         derivedStateOf {
             if (timedText.isEmpty()) return@derivedStateOf -1
-            timedText.indexOfLast { it.timeMs <= currentPositionMs }.coerceAtLeast(0)
+            timedText.indexOfLast { it.timeMs <= currentPositionMs }
         }
     }
 
     LaunchedEffect(currentIndex) {
         if (currentIndex >= 0) {
-            listState.animateScrollToItem(currentIndex)
+            listState.animateScrollToItem((currentIndex - 1).coerceAtLeast(0))
+        } else if (timedText.isNotEmpty()) {
+            listState.scrollToItem(0)
         }
     }
 

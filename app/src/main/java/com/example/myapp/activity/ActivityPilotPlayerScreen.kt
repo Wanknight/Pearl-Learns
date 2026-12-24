@@ -275,15 +275,18 @@ fun ActivityPilotPlayerScreen(
         }
     }
 
-    // 5. 实时轮询播放进度，驱动整曲 .vtt 双语歌词高亮滚动（视频或音频均同步）
-    LaunchedEffect(player, videoPlayer, isAudioPlaying, isVideoPlaying, showVideoDemo) {
+    // 5. 实时轮询播放进度，驱动整曲 .vtt 双语歌词高亮滚动（视频或音频均同步，并补偿切片偏移）
+    LaunchedEffect(player, videoPlayer, isAudioPlaying, isVideoPlaying, showVideoDemo, state.currentStep?.stepId) {
         while (isAudioPlaying || isVideoPlaying) {
+            val step = runner.state.value.currentStep
             mediaPositionMs = if (showVideoDemo) {
-                videoPlayer.currentPosition.coerceAtLeast(0L)
+                val baseOffset = step?.videoStartMs ?: 0L
+                baseOffset + videoPlayer.currentPosition.coerceAtLeast(0L)
             } else {
-                player.currentPosition.coerceAtLeast(0L)
+                val baseOffset = step?.mediaStartMs ?: 0L
+                baseOffset + player.currentPosition.coerceAtLeast(0L)
             }
-            delay(150L)
+            delay(100L)
         }
     }
 
