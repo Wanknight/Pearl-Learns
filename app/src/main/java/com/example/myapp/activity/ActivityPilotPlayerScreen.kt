@@ -359,7 +359,12 @@ fun ActivityPilotPlayerScreen(
         val step = state.currentStep
         if (state.phase != ActivityRunnerPhase.PLAYING_AUDIO || step == null) {
             player.pause()
-            if (state.phase == ActivityRunnerPhase.PAUSED || state.phase == ActivityRunnerPhase.COMPLETED) {
+            val keepManualDemoVideoPlaying = showVideoDemo &&
+                step != null &&
+                step.stepType != ActivityStepType.SONG_PLAY &&
+                state.phase == ActivityRunnerPhase.PAUSED &&
+                state.pauseReason == PauseReason.USER_PAUSE
+            if (!keepManualDemoVideoPlaying && (state.phase == ActivityRunnerPhase.PAUSED || state.phase == ActivityRunnerPhase.COMPLETED)) {
                 videoPlayer.pause()
             }
             return@LaunchedEffect
@@ -424,8 +429,10 @@ fun ActivityPilotPlayerScreen(
         SoundEffectManager.playSparkle(context, ascendingStep = (tapSparkleCount % 3) + 1)
         tapSparkleCount++
         feedbackBanner = bannerText
+        if (voiceId.isBlank()) return
         val path = voiceManifest?.find(voiceId)?.assetPath ?: return
         runCatching {
+            player.pause()
             cueTapPlayer.stop()
             cueTapPlayer.setMediaItem(MediaItem.fromUri("asset:///$path"))
             cueTapPlayer.prepare()
@@ -968,11 +975,12 @@ fun ActivityPilotPlayerScreen(
                                                         scaleY = cardBounceScale
                                                     }
                                                     .shadow(6.dp, RoundedCornerShape(30.dp), ambientColor = CraftedPalette.UmberShadow.copy(alpha = 0.22f))
-                                                    .bouncyClickable(onClickLabel = "点一点跟着做") {
-                                                        val cueId = step.voiceId
-                                                            ?: resolveInteractiveTargetTile(commandKey ?: "clap", 0).cueVoiceId
+                                                    .bouncyClickable(onClickLabel = "点一点听声音跟着做") {
+                                                        runner.extendWait(4500L)
+                                                        val cueId = resolveInteractiveTargetTile(commandKey ?: "clap", 0).cueVoiceId
+                                                            ?: step.voiceId
                                                             ?: "a_213_clap_en_cue"
-                                                        playInteractiveVoiceCue(cueId, "⭐ 太棒啦！${visualMeta.englishDisplay} · ${visualMeta.chineseLabel}")
+                                                        playInteractiveVoiceCue(cueId, "⭐ ${visualMeta.englishDisplay} · ${visualMeta.chineseLabel}")
                                                     }
                                                     .clip(RoundedCornerShape(30.dp))
                                                     .background(visualMeta.accentColor.copy(alpha = 0.72f))
