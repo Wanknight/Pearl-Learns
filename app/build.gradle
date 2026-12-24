@@ -22,8 +22,16 @@ android {
         // - ZZ (00-99)：功能优化与 Bug 修复递增
         // - Y：新增功能模块递增（ZZ 归零为 00）
         // - X：大版本架构/阶段迭代递增（Y.ZZ 归零为 0.00）
-        versionCode 4
-        versionName "1.3.00"
+        versionCode 5
+        versionName "1.3.01"
+
+        def localPropsFile = rootProject.file("local.properties")
+        def localProps = new Properties()
+        if (localPropsFile.exists()) {
+            localPropsFile.withInputStream { localProps.load(it) }
+        }
+        def feedbackWebhook = (localProps.getProperty("FEEDBACK_WEBHOOK_URL") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField "String", "FEEDBACK_WEBHOOK_URL", "\"${feedbackWebhook}\""
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }

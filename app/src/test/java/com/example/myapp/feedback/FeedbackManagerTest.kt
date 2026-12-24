@@ -1,6 +1,7 @@
 package com.example.myapp.feedback
 
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -14,37 +15,34 @@ class FeedbackManagerTest {
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun submitFeedbackWithoutToken_persistsLocallyAndBuildsPrefilledGitHubUrl() = runBlocking {
+    fun submitFeedbackWithoutWebhook_savesLocallyAndBuildsValidFeishuPostPayload() = runBlocking {
         val storeFile = File(tempFolder.root, "feedback/feedback_history.json")
         val manager = FeedbackManager(
             storageFile = storeFile,
-            repoSlug = "Wanknight/Pearl-Learns",
-            appVersionProvider = { "v1.3.00 (Build 4)" },
+            webhookUrlProvider = { "" },
+            appVersionProvider = { "v1.3.01 (Build 5)" },
             deviceInfoProvider = { "OnePlus PLP110 / Android 15 (SDK 35)" }
         )
 
         val result = manager.submitFeedback(
             category = FeedbackCategory.CONTENT,
-            title = "Hello Hello 字幕对齐",
-            detail = "前奏歌词很准，希望后面再加新儿歌",
-            githubToken = null
+            title = "Hello Hello 字幕很准",
+            detail = "希望后续再增加几首动物歌"
         )
 
-        assertTrue(result is FeedbackSubmitResult.SavedLocally)
-        val saved = result as FeedbackSubmitResult.SavedLocally
-        assertTrue(saved.prefilledIssueUrl.startsWith("https://github.com/Wanknight/Pearl-Learns/issues/new?"))
-        assertTrue(saved.prefilledIssueUrl.contains("labels=curriculum"))
+        assertTrue(result is FeedbackSubmitResult.SavedLocallyOnly)
+        val saved = (result as FeedbackSubmitResult.SavedLocallyOnly).record
 
-        // Reload from disk with a brand-new instance
-        val reloaded = FeedbackManager(storageFile = storeFile).loadRecords()
+        val payloadJson = JSONObject(manager.buildFeishuPostPayload(saved))
+        assertEquals("post", payloadJson.getString("msg_type"))
+        val zhCn = payloadJson.getJSONObject("content").getJSONObject("post").getJSONObject("zh_cn")
+        assertTrue(zhCn.getString("title").contains("珍果粒反馈"))
+        assertTrue(zhCn.getString("title").contains("Hello Hello 字幕很准"))
+
+        val reloaded = FeedbackManager(storageFile = storeFile, webhookUrlProvider = { "" }).loadRecords()
         assertEquals(1, reloaded.size)
-        assertEquals("Hello Hello 字幕对齐", reloaded.first().title)
-        assertEquals("v1.3.00 (Build 4)", reloaded.first().appVersion)
+        assertEquals("v1.3.01 (Build 5)", reloaded.first().appVersion)
         assertEquals(FeedbackSyncStatus.LOCAL_ONLY, reloaded.first().status)
-
-        val md = manager.exportAllAsMarkdown()
-        assertTrue(md.contains("Hello Hello 字幕对齐"))
-        assertTrue(md.contains("v1.3.00 (Build 4)"))
     }
 
     @Test

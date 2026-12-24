@@ -83,6 +83,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.example.myapp.feedback.FeedbackCategory
 import com.example.myapp.feedback.FeedbackManager
 import com.example.myapp.feedback.FeedbackSubmitResult
+import com.example.myapp.feedback.FeedbackSyncStatus
 import com.example.myapp.notifications.DailyCourseReminderScheduler
 import com.example.myapp.notifications.DailyCourseTimeUtils
 import com.example.myapp.ota.OtaCheckResult
@@ -374,8 +375,8 @@ fun SettingsScreen(
             if (feedbackManager != null) {
                 SettingsClickableItem(
                     icon = Icons.Default.Feedback,
-                    title = "问题反馈与优化建议（GitHub Issues）",
-                    description = "直达 GitHub Issues 或离线保存到本地反馈匣",
+                    title = "问题反馈与建议",
+                    description = "写两句话一键提交，直接推送到开发者飞书",
                     onClick = { showFeedbackDialog = true }
                 )
             }
@@ -487,10 +488,9 @@ fun SettingsScreen(
         var selectedCategory by remember { mutableStateOf(FeedbackCategory.BUG) }
         var feedbackTitle by remember { mutableStateOf("") }
         var feedbackDetail by remember { mutableStateOf("") }
-        var showTokenConfig by remember { mutableStateOf(false) }
-        var tokenInput by remember { mutableStateOf(userPreferences?.githubFeedbackToken.orEmpty()) }
         var isSubmitting by remember { mutableStateOf(false) }
-        var submitResult by remember { mutableStateOf<FeedbackSubmitResult?>(null) }
+        var statusBanner by remember { mutableStateOf<String?>(null) }
+        var statusIsSuccess by remember { mutableStateOf(true) }
         var localRecords by remember { mutableStateOf(feedbackManager.loadRecords()) }
 
         AlertDialog(
@@ -503,7 +503,7 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "自动附带当前版本 v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) 与机型信息，先存本地再同步 GitHub Issues。",
+                        text = "遇到任何卡顿、字幕或功能建议都可以直接写在这里，点提交即直达开发者（自动附带版本号 v${BuildConfig.VERSION_NAME}）。",
                         fontFamily = PearlBodyFont,
                         fontSize = 12.sp,
                         color = PictureBookUiConstants.TEXT_COLOR_SECONDARY
@@ -540,7 +540,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = feedbackTitle,
                         onValueChange = { feedbackTitle = it.take(60) },
-                        label = { Text("一句话概括问题或建议", fontFamily = PearlBodyFont) },
+                        label = { Text("简短标题（选填）", fontFamily = PearlBodyFont) },
                         singleLine = true,
                         enabled = !isSubmitting
                     )
@@ -548,97 +548,65 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = feedbackDetail,
                         onValueChange = { feedbackDetail = it.take(800) },
-                        label = { Text("详细说明（如哪首歌、哪一步遇到）", fontFamily = PearlBodyFont) },
+                        label = { Text("具体问题或想法（如哪首歌、哪一步）", fontFamily = PearlBodyFont) },
                         minLines = 3,
                         maxLines = 5,
                         enabled = !isSubmitting
                     )
 
-                    Text(
-                        text = if (showTokenConfig) "▲ 收起 GitHub 直推 Token 设置" else "▼ 高级：配置本机 GitHub Token（可选，填后一键静默建 Issue）",
-                        fontFamily = PearlBodyFont,
-                        fontSize = 12.sp,
-                        color = PictureBookUiConstants.ACCENT_TEXT_COLOR,
-                        modifier = Modifier.clickable { showTokenConfig = !showTokenConfig }
-                    )
-
-                    if (showTokenConfig) {
-                        OutlinedTextField(
-                            value = tokenInput,
-                            onValueChange = { tokenInput = it.trim() },
-                            label = { Text("Fine-grained Token（仅存本机，仅需 Issues 权限）", fontFamily = PearlBodyFont) },
-                            singleLine = true,
-                            enabled = !isSubmitting
+                    if (!statusBanner.isNullOrBlank()) {
+                        Text(
+                            text = statusBanner!!,
+                            fontFamily = PearlBodyFont,
+                            fontSize = 13.sp,
+                            color = if (statusIsSuccess) PictureBookUiConstants.SUCCESS_TEXT_COLOR else PictureBookUiConstants.TEXT_COLOR
                         )
-                    }
-
-                    when (val res = submitResult) {
-                        is FeedbackSubmitResult.SubmittedToGitHub -> {
-                            Text(
-                                text = "✅ 已成功创建 GitHub Issue #${res.issueNumber}！",
-                                fontFamily = PearlDisplayFont,
-                                fontSize = 13.sp,
-                                color = PictureBookUiConstants.SUCCESS_TEXT_COLOR
-                            )
-                            TextButton(
-                                onClick = {
-                                    runCatching { context.startActivity(feedbackManager.buildOpenBrowserIntent(res.issueUrl)) }
-                                }
-                            ) {
-                                Text("在浏览器查看 Issue #${res.issueNumber}", fontFamily = PearlBodyFont)
-                            }
-                        }
-                        is FeedbackSubmitResult.SavedLocally -> {
-                            Text(
-                                text = res.message,
-                                fontFamily = PearlBodyFont,
-                                fontSize = 12.sp,
-                                color = PictureBookUiConstants.TEXT_COLOR
-                            )
-                            TextButton(
-                                onClick = {
-                                    feedbackManager.markBrowserHandoff(res.record.id)
-                                    localRecords = feedbackManager.loadRecords()
-                                    runCatching {
-                                        context.startActivity(feedbackManager.buildOpenBrowserIntent(res.prefilledIssueUrl))
-                                    }
-                                }
-                            ) {
-                                Text("🚀 打开 GitHub 预填页提交 Issue", fontFamily = PearlDisplayFont, color = PictureBookUiConstants.ACCENT_TEXT_COLOR)
-                            }
-                        }
-                        null -> Unit
                     }
 
                     if (localRecords.isNotEmpty()) {
                         Text(
-                            text = "本地反馈匣（最近 ${localRecords.size.coerceAtMost(3)} / ${localRecords.size} 条）",
+                            text = "最近反馈（共 ${localRecords.size} 条）",
                             fontFamily = PearlDisplayFont,
                             fontSize = 13.sp,
                             color = PictureBookUiConstants.TEXT_COLOR_SECONDARY
                         )
                         localRecords.take(3).forEach { rec ->
-                            val badge = rec.issueNumber?.let { "#$it" } ?: rec.status.displayLabel
-                            Text(
-                                text = "• ${rec.category.emoji} ${rec.title}（$badge）",
-                                fontFamily = PearlBodyFont,
-                                fontSize = 12.sp,
-                                color = PictureBookUiConstants.TEXT_COLOR
-                            )
-                        }
-                        TextButton(
-                            onClick = {
-                                val md = feedbackManager.exportAllAsMarkdown()
-                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, md)
-                                }
-                                runCatching {
-                                    context.startActivity(Intent.createChooser(shareIntent, "导出本地反馈记录"))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "• ${rec.category.emoji} ${rec.title}（${rec.status.displayLabel}）",
+                                    fontFamily = PearlBodyFont,
+                                    fontSize = 12.sp,
+                                    color = PictureBookUiConstants.TEXT_COLOR,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (rec.status == FeedbackSyncStatus.LOCAL_ONLY && !isSubmitting) {
+                                    TextButton(
+                                        onClick = {
+                                            isSubmitting = true
+                                            scope.launch {
+                                                when (val retry = feedbackManager.retryRecord(rec.id)) {
+                                                    is FeedbackSubmitResult.SentSuccess -> {
+                                                        statusIsSuccess = true
+                                                        statusBanner = "✅ 重发成功，已推送到开发者飞书！"
+                                                    }
+                                                    is FeedbackSubmitResult.SavedLocallyOnly -> {
+                                                        statusIsSuccess = false
+                                                        statusBanner = retry.reason
+                                                    }
+                                                }
+                                                localRecords = feedbackManager.loadRecords()
+                                                isSubmitting = false
+                                            }
+                                        }
+                                    ) {
+                                        Text("重发", fontFamily = PearlDisplayFont, fontSize = 12.sp)
+                                    }
                                 }
                             }
-                        ) {
-                            Text("📤 导出/分享全部本地反馈（Markdown）", fontFamily = PearlBodyFont, fontSize = 12.sp)
                         }
                     }
                 }
@@ -647,26 +615,30 @@ fun SettingsScreen(
                 TextButton(
                     enabled = !isSubmitting && (feedbackTitle.isNotBlank() || feedbackDetail.isNotBlank()),
                     onClick = {
-                        userPreferences?.githubFeedbackToken = tokenInput.trim()
                         isSubmitting = true
-                        submitResult = null
+                        statusBanner = null
                         scope.launch {
-                            val res = feedbackManager.submitFeedback(
-                                category = selectedCategory,
-                                title = feedbackTitle.ifBlank { feedbackDetail.take(28) },
-                                detail = feedbackDetail,
-                                githubToken = tokenInput.takeIf { it.isNotBlank() }
-                            )
-                            submitResult = res
+                            when (val res = feedbackManager.submitFeedback(selectedCategory, feedbackTitle, feedbackDetail)) {
+                                is FeedbackSubmitResult.SentSuccess -> {
+                                    statusIsSuccess = true
+                                    statusBanner = "✅ 提交成功！感谢你的反馈，我们会尽快优化。"
+                                    feedbackTitle = ""
+                                    feedbackDetail = ""
+                                }
+                                is FeedbackSubmitResult.SavedLocallyOnly -> {
+                                    statusIsSuccess = false
+                                    statusBanner = res.reason
+                                    feedbackTitle = ""
+                                    feedbackDetail = ""
+                                }
+                            }
                             localRecords = feedbackManager.loadRecords()
-                            feedbackTitle = ""
-                            feedbackDetail = ""
                             isSubmitting = false
                         }
                     }
                 ) {
                     Text(
-                        text = if (isSubmitting) "提交中…" else if (tokenInput.isNotBlank()) "直推 GitHub Issue" else "保存并去提交",
+                        text = if (isSubmitting) "发送中…" else "提交反馈",
                         fontFamily = PearlDisplayFont,
                         color = PictureBookUiConstants.ACCENT_TEXT_COLOR
                     )

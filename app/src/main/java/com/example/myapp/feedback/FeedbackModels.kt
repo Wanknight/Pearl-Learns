@@ -5,19 +5,17 @@ import org.json.JSONObject
 
 enum class FeedbackCategory(
     val displayLabel: String,
-    val emoji: String,
-    val githubLabel: String
+    val emoji: String
 ) {
-    BUG("Bug 反馈", "🐛", "bug"),
-    FEATURE("功能建议", "✨", "enhancement"),
-    CONTENT("课程与字幕", "🎵", "curriculum"),
-    EXPERIENCE("体验优化", "💡", "ux")
+    BUG("Bug 反馈", "🐛"),
+    FEATURE("功能建议", "✨"),
+    CONTENT("课程与字幕", "🎵"),
+    EXPERIENCE("体验优化", "💡")
 }
 
 enum class FeedbackSyncStatus(val displayLabel: String) {
-    LOCAL_ONLY("已存本地"),
-    BROWSER_HANDOFF("已跳转 GitHub"),
-    SUBMITTED_API("已提交 Issue")
+    LOCAL_ONLY("待重发"),
+    SENT_TO_FEISHU("已发送")
 }
 
 data class FeedbackRecord(
@@ -28,23 +26,12 @@ data class FeedbackRecord(
     val appVersion: String,
     val deviceInfo: String,
     val createdAtMs: Long,
-    val status: FeedbackSyncStatus = FeedbackSyncStatus.LOCAL_ONLY,
-    val issueNumber: Int? = null,
-    val issueUrl: String? = null
+    val status: FeedbackSyncStatus = FeedbackSyncStatus.LOCAL_ONLY
 )
 
 sealed class FeedbackSubmitResult {
-    data class SubmittedToGitHub(
-        val record: FeedbackRecord,
-        val issueNumber: Int,
-        val issueUrl: String
-    ) : FeedbackSubmitResult()
-
-    data class SavedLocally(
-        val record: FeedbackRecord,
-        val prefilledIssueUrl: String,
-        val message: String
-    ) : FeedbackSubmitResult()
+    data class SentSuccess(val record: FeedbackRecord) : FeedbackSubmitResult()
+    data class SavedLocallyOnly(val record: FeedbackRecord, val reason: String) : FeedbackSubmitResult()
 }
 
 object FeedbackJsonCodec {
@@ -61,13 +48,11 @@ object FeedbackJsonCodec {
                     put("deviceInfo", rec.deviceInfo)
                     put("createdAtMs", rec.createdAtMs)
                     put("status", rec.status.name)
-                    if (rec.issueNumber != null) put("issueNumber", rec.issueNumber)
-                    if (!rec.issueUrl.isNullOrBlank()) put("issueUrl", rec.issueUrl)
                 }
             )
         }
         return JSONObject().apply {
-            put("schemaVersion", 1)
+            put("schemaVersion", 2)
             put("records", array)
         }.toString(2)
     }
@@ -94,9 +79,7 @@ object FeedbackJsonCodec {
                         appVersion = obj.optString("appVersion"),
                         deviceInfo = obj.optString("deviceInfo"),
                         createdAtMs = obj.optLong("createdAtMs", 0L),
-                        status = status,
-                        issueNumber = if (obj.has("issueNumber") && !obj.isNull("issueNumber")) obj.optInt("issueNumber") else null,
-                        issueUrl = obj.optString("issueUrl").takeIf { it.isNotBlank() }
+                        status = status
                     )
                 )
             }
