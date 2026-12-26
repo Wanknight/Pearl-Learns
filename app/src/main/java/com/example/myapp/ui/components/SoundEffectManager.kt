@@ -12,7 +12,9 @@ enum class SfxType {
     TAP,
     FLIP,
     SPARKLE,
-    CELEBRATE
+    CELEBRATE,
+    CORRECT_CHIME,
+    WRONG_SOFT
 }
 
 object SoundEffectManager {
@@ -27,6 +29,10 @@ object SoundEffectManager {
     @Volatile
     private var celebrateId: Int = 0
     @Volatile
+    private var correctChimeId: Int = 0
+    @Volatile
+    private var wrongSoftId: Int = 0
+    @Volatile
     private var initialized = false
     private val loadedIds: MutableSet<Int> = Collections.synchronizedSet(mutableSetOf())
 
@@ -40,7 +46,7 @@ object SoundEffectManager {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
             val pool = SoundPool.Builder()
-                .setMaxStreams(5)
+                .setMaxStreams(6)
                 .setAudioAttributes(attrs)
                 .build()
             pool.setOnLoadCompleteListener { _, sampleId, status ->
@@ -52,6 +58,8 @@ object SoundEffectManager {
             flipId = pool.load(appCtx, R.raw.sfx_flip, 1)
             sparkleId = pool.load(appCtx, R.raw.sfx_sparkle, 1)
             celebrateId = pool.load(appCtx, R.raw.sfx_celebrate, 1)
+            correctChimeId = pool.load(appCtx, R.raw.sfx_correct_chime, 1)
+            wrongSoftId = pool.load(appCtx, R.raw.sfx_wrong_soft, 1)
             soundPool = pool
             initialized = true
         }
@@ -77,6 +85,10 @@ object SoundEffectManager {
         play(context, SfxType.SPARKLE, 0.70f, stepRate)
     }
 
+    fun playCorrectChime(context: Context) = play(context, SfxType.CORRECT_CHIME, 0.78f, 1.0f)
+
+    fun playWrongSoft(context: Context) = play(context, SfxType.WRONG_SOFT, 0.60f, 1.0f)
+
     fun playCelebrate(context: Context) = play(context, SfxType.CELEBRATE, 0.80f, 1.0f)
 
     private fun play(context: Context, type: SfxType, volume: Float, rate: Float) {
@@ -87,6 +99,8 @@ object SoundEffectManager {
             SfxType.FLIP -> flipId
             SfxType.SPARKLE -> sparkleId
             SfxType.CELEBRATE -> celebrateId
+            SfxType.CORRECT_CHIME -> correctChimeId
+            SfxType.WRONG_SOFT -> wrongSoftId
         }
         if (soundId != 0 && loadedIds.contains(soundId)) {
             soundPool?.play(soundId, volume, volume, 1, 0, rate.coerceIn(0.5f, 2.0f))

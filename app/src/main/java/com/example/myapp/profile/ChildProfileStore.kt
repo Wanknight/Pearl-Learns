@@ -153,6 +153,23 @@ class ChildProfileStore(
         refresh()
     }
 
+    /**
+     * 陪玩样板课完成激励（真实到账 +2 小星星与专属歌曲小奖章，不干扰正式 36 周关卡进度）。
+     */
+    fun recordPilotCompletion(
+        starsAwarded: Int = 2,
+        stickerId: String? = null,
+        dateIso: String = todayIso()
+    ) {
+        preferences.updateConsecutiveDays()
+        preferences.addStars(starsAwarded.coerceAtLeast(1))
+        preferences.recordStudyDateIso(dateIso)
+        if (!stickerId.isNullOrBlank()) {
+            preferences.unlockSticker(stickerId)
+        }
+        refresh()
+    }
+
     fun resetProgress() {
         preferences.consecutiveDays = 0
         preferences.totalStars = 0

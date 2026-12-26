@@ -29,6 +29,8 @@ data class ActivityRunnerState(
     val phase: ActivityRunnerPhase = ActivityRunnerPhase.IDLE,
     val activeStepToken: Long = 0L,
     val remainingWaitMs: Long = 0L,
+    val totalWaitMs: Long = 0L,
+    val waitExtensionsUsed: Int = 0,
     val pauseReason: PauseReason? = null,
     val pausedFromPhase: ActivityRunnerPhase? = null,
     val activeLessonMs: Long = 0L,
@@ -87,7 +89,9 @@ class ActivityStepRunner {
             currentStepIndex = 0,
             phase = initialPhase,
             activeStepToken = 1L,
-            remainingWaitMs = initialWait
+            remainingWaitMs = initialWait,
+            totalWaitMs = initialWait,
+            waitExtensionsUsed = 0
         )
         _state.value = next
         return next
@@ -120,6 +124,8 @@ class ActivityStepRunner {
             phase = ActivityRunnerPhase.PAUSED,
             activeStepToken = 1L,
             remainingWaitMs = restoredWait,
+            totalWaitMs = maxOf(restoredWait, step.waitAfterSpeechMs),
+            waitExtensionsUsed = 0,
             pauseReason = PauseReason.RESTORED_CHECKPOINT,
             pausedFromPhase = resumedTargetPhase
         )
@@ -147,6 +153,8 @@ class ActivityStepRunner {
                 phase = ActivityRunnerPhase.WAITING_RESPONSE,
                 activeStepToken = current.activeStepToken + 1L, // 立即作废旧媒体回调 token，杜绝重复 STATE_ENDED
                 remainingWaitMs = step.waitAfterSpeechMs,
+                totalWaitMs = step.waitAfterSpeechMs,
+                waitExtensionsUsed = 0,
                 activeLessonMs = newActiveMs,
                 screenDemoMs = newDemoMs
             )
@@ -187,17 +195,47 @@ class ActivityStepRunner {
     }
 
     /**
-     * 互动延长等待（例如宝宝在「当小老师」环节正在开心点卡出题时，不粗暴打断）。
+     * 当宝宝在引导语音尚未播完时主动点击互动卡片：
+     * 立即作废旧媒体回调 token 并切换进 WAITING_RESPONSE，彻底消除 `player.pause()` 导致的永久死锁。
      */
-    fun extendWait(minRemainingMs: Long): ActivityRunnerState {
+    fun interruptMediaToWait(minWaitMs: Long = 5500L): ActivityRunnerState {
         val current = _state.value
-        if (current.phase != ActivityRunnerPhase.WAITING_RESPONSE || minRemainingMs <= 0L) return current
-        val nextRemaining = maxOf(current.remainingWaitMs, minRemainingMs)
-        if (nextRemaining == current.remainingWaitMs) return current
-        val updated = current.copy(remainingWaitMs = nextRemaining)
+        if (current.phase != ActivityRunnerPhase.PLAYING_AUDIO) return current
+        val step = current.currentStep ?: return current
+        val targetWait = maxOf(step.waitAfterSpeechMs, minWaitMs).coerceAtMost(MAX_WAIT_CAP_MS)
+        val updated = current.copy(
+            phase = ActivityRunnerPhase.WAITING_RESPONSE,
+            activeStepToken = current.activeStepToken + 1L,
+            remainingWaitMs = targetWait,
+            totalWaitMs = targetWait,
+            waitExtensionsUsed = 0
+        )
         _state.value = updated
         return updated
     }
+
+    /**
+     * 互动延长等待（有总次数上限保护，防止宝宝连续点卡导致课程永远无法自然结束）。
+     */
+    fun extendWait(minRemainingMs: Long, maxExtensions: Int = MAX_WAIT_EXTENSIONS): ActivityRunnerState {
+        val current = _state.value
+        if (current.phase != ActivityRunnerPhase.WAITING_RESPONSE || minRemainingMs <= 0L) return current
+        if (current.waitExtensionsUsed >= maxExtensions) return current
+        val nextRemaining = maxOf(current.remainingWaitMs, minRemainingMs).coerceAtMost(MAX_WAIT_CAP_MS)
+        if (nextRemaining == current.remainingWaitMs) return current
+        val updated = current.copy(
+            remainingWaitMs = nextRemaining,
+            totalWaitMs = maxOf(current.totalWaitMs, nextRemaining),
+            waitExtensionsUsed = current.waitExtensionsUsed + 1
+        )
+        _state.value = updated
+        return updated
+    }
+
+    /**
+     * 用户/家长在互动页主动点击「玩好啦，下一步」，平滑推进到下一步或结算页。
+     */
+    fun completeCurrentStep(): ActivityRunnerState = skipCurrentStep()
 
     fun pause(reason: PauseReason = PauseReason.USER_PAUSE): ActivityRunnerState {
         val current = _state.value
@@ -254,6 +292,8 @@ class ActivityStepRunner {
             phase = phase,
             activeStepToken = current.activeStepToken + 1L,
             remainingWaitMs = if (phase == ActivityRunnerPhase.WAITING_RESPONSE) step.waitAfterSpeechMs else 0L,
+            totalWaitMs = if (phase == ActivityRunnerPhase.WAITING_RESPONSE) step.waitAfterSpeechMs else 0L,
+            waitExtensionsUsed = 0,
             pauseReason = null,
             pausedFromPhase = null,
             errorMessage = null
@@ -340,6 +380,8 @@ class ActivityStepRunner {
             phase = nextPhase,
             activeStepToken = current.activeStepToken + 1L,
             remainingWaitMs = if (nextPhase == ActivityRunnerPhase.WAITING_RESPONSE) nextStep.waitAfterSpeechMs else 0L,
+            totalWaitMs = if (nextPhase == ActivityRunnerPhase.WAITING_RESPONSE) nextStep.waitAfterSpeechMs else 0L,
+            waitExtensionsUsed = 0,
             pauseReason = null,
             pausedFromPhase = null,
             errorMessage = null
@@ -351,5 +393,10 @@ class ActivityStepRunner {
     private fun initialPhaseForStep(step: ActivityStepSpec): ActivityRunnerPhase {
         val hasAudio = !step.voiceId.isNullOrBlank() || !step.mediaAssetPath.isNullOrBlank()
         return if (hasAudio) ActivityRunnerPhase.PLAYING_AUDIO else ActivityRunnerPhase.WAITING_RESPONSE
+    }
+
+    companion object {
+        const val MAX_WAIT_EXTENSIONS = 3
+        const val MAX_WAIT_CAP_MS = 18_000L
     }
 }

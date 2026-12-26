@@ -153,4 +153,33 @@ class ActivityStepRunnerTest {
         val extended = freshRunner.extendWait(5500L)
         assertEquals(5500L, extended.remainingWaitMs)
     }
+
+    @Test
+    fun interruptMediaToWait_preventsDeadlockAndCapsExtensions() {
+        val runner = ActivityStepRunner()
+        val s0 = runner.start("sess_5", sampleLesson(), isShort = false)
+        assertEquals(ActivityRunnerPhase.PLAYING_AUDIO, s0.phase)
+        val staleToken = s0.activeStepToken
+
+        // Child taps interactive card BEFORE guide audio finishes -> transitions to WAITING_RESPONSE safely
+        val waiting = runner.interruptMediaToWait(minWaitMs = 5500L)
+        assertEquals(ActivityRunnerPhase.WAITING_RESPONSE, waiting.phase)
+        assertEquals(5500L, waiting.remainingWaitMs)
+        assertNotEquals(staleToken, waiting.activeStepToken)
+
+        // Late STATE_ENDED from interrupted player is ignored
+        assertEquals(waiting, runner.onMediaEnded(staleToken))
+
+        // Extensions are strictly capped at MAX_WAIT_EXTENSIONS so lesson can always finish
+        repeat(ActivityStepRunner.MAX_WAIT_EXTENSIONS + 3) {
+            runner.tickWait(1000L)
+            runner.extendWait(5500L)
+        }
+        assertEquals(ActivityStepRunner.MAX_WAIT_EXTENSIONS, runner.state.value.waitExtensionsUsed)
+
+        // User can always exit ROLE_SWAP / current step cleanly
+        val advanced = runner.completeCurrentStep()
+        assertEquals(1, advanced.currentStepIndex)
+        assertEquals("s2_role_swap", advanced.currentStep?.stepId)
+    }
 }

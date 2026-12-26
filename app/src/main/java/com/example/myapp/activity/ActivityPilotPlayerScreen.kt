@@ -89,6 +89,7 @@ import com.example.myapp.runtime.OrigamiVocabIllustration
 import com.example.myapp.runtime.TprIllustrationResolver
 import com.example.myapp.runtime.Week1ActionIllustration
 import com.example.myapp.ui.components.ButtonSize
+import com.example.myapp.ui.components.ConfettiOverlay
 import com.example.myapp.ui.components.ParentGateDialog
 import com.example.myapp.ui.components.PearlMascotAvatar
 import com.example.myapp.ui.components.PearlMood
@@ -147,6 +148,8 @@ fun ActivityPilotPlayerScreen(
 
     // 触屏互动即时正反馈状态（点动作卡 / 当小老师出题 / 听辨点选）
     var tapSparkleCount by remember { mutableIntStateOf(0) }
+    var lastBurstKey by remember { mutableStateOf("") }
+    var lastQuizOutcome by remember { mutableStateOf<String?>(null) } // null | "CORRECT" | "RETRY"
     var feedbackBanner by remember { mutableStateOf<String?>(null) }
 
     // 1. 初始化加载离线清单与断点恢复
@@ -294,6 +297,8 @@ fun ActivityPilotPlayerScreen(
     val currentStep = state.currentStep
     LaunchedEffect(currentStep?.stepId) {
         feedbackBanner = null
+        lastQuizOutcome = null
+        lastBurstKey = ""
         mediaPositionMs = 0L
         cueTapPlayer.pause()
 
@@ -424,15 +429,33 @@ fun ActivityPilotPlayerScreen(
         }
     }
 
-    fun playInteractiveVoiceCue(voiceId: String, bannerText: String) {
+    fun playInteractiveVoiceCue(
+        voiceId: String,
+        bannerText: String,
+        sfxAssetPath: String? = null,
+        burstKey: String = "",
+        interruptMainAudioToWait: Boolean = false,
+        playDefaultSparkle: Boolean = true
+    ) {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        SoundEffectManager.playSparkle(context, ascendingStep = (tapSparkleCount % 3) + 1)
+        if (playDefaultSparkle) {
+            SoundEffectManager.playSparkle(context, ascendingStep = (tapSparkleCount % 3) + 1)
+        }
         tapSparkleCount++
+        lastBurstKey = burstKey
         feedbackBanner = bannerText
-        if (voiceId.isBlank()) return
-        val path = voiceManifest?.find(voiceId)?.assetPath ?: return
-        runCatching {
+        // 核心防死锁：若宝宝在引导语播放期间抢先点击卡片，显式推进状态机进入 WAITING_RESPONSE，
+        // 绝不再裸调 player.pause() 掐断 STATE_ENDED 回调造成永久卡死！
+        if (interruptMainAudioToWait && runner.state.value.phase == ActivityRunnerPhase.PLAYING_AUDIO) {
             player.pause()
+            runner.interruptMediaToWait(minWaitMs = 5500L)
+        } else if (runner.state.value.phase == ActivityRunnerPhase.WAITING_RESPONSE) {
+            runner.extendWait(minRemainingMs = 4500L)
+        }
+        val path = sfxAssetPath?.takeIf { it.isNotBlank() }
+            ?: voiceManifest?.find(voiceId)?.assetPath
+            ?: return
+        runCatching {
             cueTapPlayer.stop()
             cueTapPlayer.setMediaItem(MediaItem.fromUri("asset:///$path"))
             cueTapPlayer.prepare()
@@ -491,8 +514,15 @@ fun ActivityPilotPlayerScreen(
             createdAtMs = System.currentTimeMillis()
         )
         sessionStore.enqueueSettlement(pending)
+        val badgeId = assetRepository.badgeStickerIdForUnit(lesson.activityUnitId)
         val result = sessionStore.replayPendingSettlements(
-            onRecordStudyDate = { dateIso -> profileStore.recordStudyDateOnly(dateIso) }
+            onRecordStudyDate = { dateIso ->
+                profileStore.recordPilotCompletion(
+                    starsAwarded = 2,
+                    stickerId = badgeId,
+                    dateIso = dateIso
+                )
+            }
         )
         if (result.failedCount > 0) {
             settlementStatus = "FAILED"
@@ -589,122 +619,175 @@ fun ActivityPilotPlayerScreen(
 
             when (state.phase) {
                 ActivityRunnerPhase.COMPLETED -> {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(26.dp))
-                            .background(CraftedPalette.PaperSheetWarm)
-                            .border(1.5.dp, CraftedPalette.UmberShadow.copy(alpha = 0.22f), RoundedCornerShape(26.dp))
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        PearlMascotAvatar(mood = PearlMood.CHEER, size = 128.dp)
-                        Text(
-                            text = "今天玩得太棒啦！",
-                            fontFamily = PearlDisplayFont,
-                            fontSize = 26.sp,
-                            color = PictureBookUiConstants.TEXT_COLOR
-                        )
-                        Text(
-                            text = when (settlementStatus) {
-                                "SAVED" -> "已自动保存今日陪伴记录，晚点还可以再玩哦。"
-                                "FAILED" -> "保存尚未完成，请点下方重试（不会重复记奖）。"
-                                else -> "正在保存本次陪伴记录…"
-                            },
-                            fontFamily = PearlBodyFont,
-                            fontSize = 15.sp,
-                            color = if (settlementStatus == "FAILED") CraftedPalette.InkErrorBerry else PictureBookUiConstants.TEXT_COLOR_SECONDARY,
-                            textAlign = TextAlign.Center
-                        )
-
-                        if (settlementStatus == "FAILED") {
-                            PictureBookButton(
-                                text = "重试保存",
-                                bgColor = CraftedPalette.TerracottaHero,
-                                size = ButtonSize.SMALL,
-                                onClick = {
-                                    triggerSettlement(
-                                        runCatching { ObservationLevel.valueOf(selectedObservation) }
-                                            .getOrDefault(ObservationLevel.UNKNOWN)
-                                    )
-                                }
-                            )
-                        }
-
+                    val lesson = state.lesson
+                    val badgeLabel = lesson?.let { assetRepository.badgeTitleForUnit(it.activityUnitId) } ?: "🌟 陪玩闪亮奖章"
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(26.dp))
+                                .background(CraftedPalette.PaperSheetWarm)
+                                .border(1.5.dp, CraftedPalette.UmberShadow.copy(alpha = 0.22f), RoundedCornerShape(26.dp))
+                                .padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.SpaceEvenly
                         ) {
+                            PearlMascotAvatar(mood = PearlMood.CHEER, size = 124.dp)
                             Text(
-                                text = "可选记录宝宝反应（不选也可以）：",
-                                fontFamily = PearlBodyFont,
-                                fontSize = 13.sp,
-                                color = PictureBookUiConstants.TEXT_COLOR_SECONDARY
+                                text = "${profile.babyNickname}太棒啦！",
+                                fontFamily = PearlDisplayFont,
+                                fontSize = 27.sp,
+                                color = PictureBookUiConstants.TEXT_COLOR
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                listOf(
-                                    ObservationLevel.INDEPENDENT to "自己做了",
-                                    ObservationLevel.FOLLOWED to "跟着做了",
-                                    ObservationLevel.NOT_OBSERVED to "没观察到"
-                                ).forEach { (level, label) ->
-                                    val isSelected = selectedObservation == level.name
-                                    PictureBookButton(
-                                        text = label,
-                                        bgColor = if (isSelected) CraftedPalette.MintFelt else CraftedPalette.PeachPaper,
-                                        size = ButtonSize.SMALL,
-                                        onClick = {
-                                            selectedObservation = level.name
-                                            val lesson = state.lesson
-                                            if (lesson != null) {
-                                                handoffPreview = HandoffCard(
-                                                    subjectId = lesson.subjectId,
-                                                    activityUnitId = lesson.activityUnitId,
-                                                    lastPlayedSummary = "已玩过 ${lesson.title}",
-                                                    nextSuggestion = when (level) {
-                                                        ObservationLevel.INDEPENDENT -> "下次可以换顺序或换生活场景再玩！"
-                                                        ObservationLevel.FOLLOWED -> "下次保留同一目标、减少一次示范。"
-                                                        else -> "未观察不算失败，下次可先听歌或自由换首熟歌。"
-                                                    },
-                                                    observation = level,
-                                                    updatedAtMs = System.currentTimeMillis()
-                                                )
-                                            }
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-                        }
 
-                        handoffPreview?.let { card ->
+                            // 孩子专属可见奖励（+2 小星星 + 歌曲小奖章，点一下冒音效！）
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(CraftedPalette.SkyPaper.copy(alpha = 0.55f))
-                                    .padding(12.dp)
+                                    .bouncyClickable(onClickLabel = badgeLabel) {
+                                        SoundEffectManager.playCorrectChime(context)
+                                    }
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(CraftedPalette.ButterTape)
+                                    .border(2.dp, CraftedPalette.TerracottaHero.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+                                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
                             ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = "⭐ +2 颗闪亮星星",
+                                        fontFamily = PearlDisplayFont,
+                                        fontSize = 20.sp,
+                                        color = PictureBookUiConstants.TEXT_COLOR
+                                    )
+                                    Text(
+                                        text = "解锁 $badgeLabel",
+                                        fontFamily = PearlBodyFont,
+                                        fontSize = 13.sp,
+                                        color = PictureBookUiConstants.ACCENT_TEXT_COLOR
+                                    )
+                                }
+                            }
+
+                            if (settlementStatus == "FAILED") {
                                 Text(
-                                    text = "📋 下次陪玩建议：${card.nextSuggestion}",
+                                    text = "保存尚未完成，请点下方重试（不会重复记奖）。",
                                     fontFamily = PearlBodyFont,
-                                    fontSize = 14.sp,
-                                    color = PictureBookUiConstants.TEXT_COLOR
+                                    fontSize = 13.sp,
+                                    color = CraftedPalette.InkErrorBerry,
+                                    textAlign = TextAlign.Center
+                                )
+                                PictureBookButton(
+                                    text = "重试保存",
+                                    bgColor = CraftedPalette.TerracottaHero,
+                                    size = ButtonSize.SMALL,
+                                    onClick = {
+                                        triggerSettlement(
+                                            runCatching { ObservationLevel.valueOf(selectedObservation) }
+                                                .getOrDefault(ObservationLevel.UNKNOWN)
+                                        )
+                                    }
                                 )
                             }
-                        }
 
-                        PictureBookButton(
-                            text = "回到首页",
-                            bgColor = PictureBookUiConstants.HERO_COLOR,
-                            onClick = onBackToHome,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                PictureBookButton(
+                                    text = "再玩一次",
+                                    bgColor = CraftedPalette.MintFelt,
+                                    size = ButtonSize.SMALL,
+                                    onClick = {
+                                        lesson?.let {
+                                            settlementStatus = "IDLE"
+                                            currentEventId = ""
+                                            runner.start("act_${UUID.randomUUID()}", it, isShort)
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                PictureBookButton(
+                                    text = "回到首页",
+                                    bgColor = PictureBookUiConstants.HERO_COLOR,
+                                    size = ButtonSize.SMALL,
+                                    onClick = onBackToHome,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            // 家长可选轻记录（收在孩子欢呼下面，不打扰孩子的胜利仪式）
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "家长随手记（可选）：",
+                                    fontFamily = PearlBodyFont,
+                                    fontSize = 12.sp,
+                                    color = PictureBookUiConstants.TEXT_COLOR_SECONDARY
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf(
+                                        ObservationLevel.INDEPENDENT to "自己做了",
+                                        ObservationLevel.FOLLOWED to "跟着做了",
+                                        ObservationLevel.NOT_OBSERVED to "再观察"
+                                    ).forEach { (level, label) ->
+                                        val isSelected = selectedObservation == level.name
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .bouncyClickable(onClickLabel = label) {
+                                                    selectedObservation = level.name
+                                                    if (lesson != null) {
+                                                        handoffPreview = HandoffCard(
+                                                            subjectId = lesson.subjectId,
+                                                            activityUnitId = lesson.activityUnitId,
+                                                            lastPlayedSummary = "已玩过 ${lesson.title}",
+                                                            nextSuggestion = when (level) {
+                                                                ObservationLevel.INDEPENDENT -> "下次可以换顺序或换生活场景再玩！"
+                                                                ObservationLevel.FOLLOWED -> "下次保留同一目标、减少一次示范。"
+                                                                else -> "未观察不算失败，下次可先看短片段再玩。"
+                                                            },
+                                                            observation = level,
+                                                            updatedAtMs = System.currentTimeMillis()
+                                                        )
+                                                    }
+                                                }
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(if (isSelected) CraftedPalette.MintFelt else CraftedPalette.PeachPaper.copy(alpha = 0.7f))
+                                                .border(
+                                                    width = if (isSelected) 1.6.dp else 1.dp,
+                                                    color = CraftedPalette.UmberShadow.copy(alpha = 0.2f),
+                                                    shape = RoundedCornerShape(14.dp)
+                                                )
+                                                .padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                fontFamily = if (isSelected) PearlDisplayFont else PearlBodyFont,
+                                                fontSize = 12.sp,
+                                                color = PictureBookUiConstants.TEXT_COLOR
+                                            )
+                                        }
+                                    }
+                                }
+                                handoffPreview?.let { card ->
+                                    Text(
+                                        text = "💡 ${card.nextSuggestion}",
+                                        fontFamily = PearlBodyFont,
+                                        fontSize = 12.sp,
+                                        color = PictureBookUiConstants.TEXT_COLOR_SECONDARY,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+                        ConfettiOverlay(modifier = Modifier.fillMaxSize())
                     }
                 }
 
@@ -765,8 +848,8 @@ fun ActivityPilotPlayerScreen(
                     }
                     val canWatchVideo = !step?.videoAssetPath.isNullOrBlank()
                     val cardBounceScale by animateFloatAsState(
-                        targetValue = if (tapSparkleCount % 2 == 1) 1.04f else 1f,
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                        targetValue = if (tapSparkleCount % 2 == 1) 1.12f else 1f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
                         label = "cardBounce"
                     )
 
@@ -899,7 +982,7 @@ fun ActivityPilotPlayerScreen(
                                     }
 
                                     step?.visualMode == ActivityVisualMode.ROLE_SWAP -> {
-                                        // 不识字的宝宝也能一眼看懂的动态双卡出题器（大图标 + 跳动手指指示 + 点卡自动延长倒计时！）
+                                        // 宝宝当小老师：双卡点发声 + 绝不死锁 + 常驻「玩好啦 ✓」按钮
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -915,44 +998,79 @@ fun ActivityPilotPlayerScreen(
                                                         enLabel = "${tile.meta.englishDisplay}!",
                                                         bgColor = tile.bgColor,
                                                         showTapHint = true,
+                                                        highlightState = if (lastBurstKey == tile.targetKey) "CORRECT" else null,
+                                                        burstToken = if (lastBurstKey == tile.targetKey) tapSparkleCount else 0,
                                                         onClick = {
-                                                            runner.extendWait(5500L)
+                                                            val sfx = assetRepository.findOptionalSfxAsset(tile.targetKey)
                                                             playInteractiveVoiceCue(
                                                                 voiceId = tile.cueVoiceId.orEmpty(),
-                                                                bannerText = "✨ 小老师出题：${tile.meta.englishDisplay} · ${tile.meta.chineseLabel}"
+                                                                bannerText = "✨ 小老师出题：${tile.meta.englishDisplay} · ${tile.meta.chineseLabel}",
+                                                                sfxAssetPath = sfx,
+                                                                burstKey = tile.targetKey,
+                                                                interruptMainAudioToWait = true
                                                             )
                                                         }
                                                     )
                                                 }
                                             }
+                                            PictureBookButton(
+                                                text = "玩好啦，下一步 ✓",
+                                                bgColor = CraftedPalette.MintFelt,
+                                                size = ButtonSize.SMALL,
+                                                onClick = {
+                                                    player.pause()
+                                                    cueTapPlayer.pause()
+                                                    feedbackBanner = null
+                                                    lastQuizOutcome = null
+                                                    runner.completeCurrentStep()
+                                                }
+                                            )
                                         }
                                     }
 
                                     step?.visualMode == ActivityVisualMode.LISTENING_WAIT && commandKey != null -> {
-                                        // 听辨回合：大动态图标 + 跳动提示，不识字也能一眼看懂选哪张卡片
+                                        // 听辨回合：答对大绿光+三音木琴+爆星，答错柔和木音+轻晃不挫败
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            PearlMascotAvatar(mood = PearlMood.LISTEN, size = 84.dp)
+                                            PearlMascotAvatar(
+                                                mood = if (lastQuizOutcome == "CORRECT") PearlMood.CHEER else PearlMood.LISTEN,
+                                                size = 84.dp
+                                            )
                                             Row(
                                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 interactiveTiles.forEach { tile ->
+                                                    val tileHighlight = when {
+                                                        lastBurstKey == tile.targetKey && lastQuizOutcome == "CORRECT" -> "CORRECT"
+                                                        lastBurstKey == tile.targetKey && lastQuizOutcome == "RETRY" -> "RETRY"
+                                                        else -> null
+                                                    }
                                                     InteractiveCraftActionTile(
                                                         meta = tile.meta,
                                                         emojiBadge = tile.emojiBadge,
                                                         enLabel = tile.meta.englishDisplay,
                                                         bgColor = tile.bgColor,
                                                         showTapHint = state.phase == ActivityRunnerPhase.WAITING_RESPONSE,
+                                                        highlightState = tileHighlight,
+                                                        burstToken = if (lastBurstKey == tile.targetKey && lastQuizOutcome == "CORRECT") tapSparkleCount else 0,
                                                         onClick = {
+                                                            tapSparkleCount++
+                                                            lastBurstKey = tile.targetKey
                                                             if (commandKey == tile.targetKey) {
-                                                                SoundEffectManager.playSparkle(context, 3)
-                                                                feedbackBanner = "🎉 听对啦！${tile.meta.chineseLabel} ${tile.meta.englishDisplay}!"
+                                                                lastQuizOutcome = "CORRECT"
+                                                                SoundEffectManager.playCorrectChime(context)
+                                                                feedbackBanner = "🎉 选对啦！${tile.meta.chineseLabel} ${tile.meta.englishDisplay}!"
+                                                                if (runner.state.value.phase == ActivityRunnerPhase.PLAYING_AUDIO) {
+                                                                    player.pause()
+                                                                    runner.interruptMediaToWait(minWaitMs = 2200L)
+                                                                }
                                                             } else {
-                                                                SoundEffectManager.playTap(context)
-                                                                feedbackBanner = "👂 再仔细听一听哦！"
+                                                                lastQuizOutcome = "RETRY"
+                                                                SoundEffectManager.playWrongSoft(context)
+                                                                feedbackBanner = "👂 再听一次哦～"
                                                             }
                                                         }
                                                     )
@@ -962,7 +1080,7 @@ fun ActivityPilotPlayerScreen(
                                     }
 
                                     step?.visualMode == ActivityVisualMode.ACTION_DEMO && visualMeta != null -> {
-                                        // 可点击弹跳的彩色动态手工动作卡（点一下亮星+重读口令！）
+                                        // 可点击弹跳的彩色动态手工动作卡（点一下大弹跳+爆星+播英文词/真实音效，绝不卡死主轨！）
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -976,11 +1094,18 @@ fun ActivityPilotPlayerScreen(
                                                     }
                                                     .shadow(6.dp, RoundedCornerShape(30.dp), ambientColor = CraftedPalette.UmberShadow.copy(alpha = 0.22f))
                                                     .bouncyClickable(onClickLabel = "点一点听声音跟着做") {
-                                                        runner.extendWait(4500L)
-                                                        val cueId = resolveInteractiveTargetTile(commandKey ?: "clap", 0).cueVoiceId
+                                                        val key = commandKey ?: "clap"
+                                                        val cueId = resolveInteractiveTargetTile(key, 0).cueVoiceId
                                                             ?: step.voiceId
                                                             ?: "a_213_clap_en_cue"
-                                                        playInteractiveVoiceCue(cueId, "⭐ ${visualMeta.englishDisplay} · ${visualMeta.chineseLabel}")
+                                                        val sfx = step.sfxAssetPath ?: assetRepository.findOptionalSfxAsset(key)
+                                                        playInteractiveVoiceCue(
+                                                            voiceId = cueId,
+                                                            bannerText = "⭐ ${visualMeta.englishDisplay} · ${visualMeta.chineseLabel}",
+                                                            sfxAssetPath = sfx,
+                                                            burstKey = key,
+                                                            interruptMainAudioToWait = true
+                                                        )
                                                     }
                                                     .clip(RoundedCornerShape(30.dp))
                                                     .background(visualMeta.accentColor.copy(alpha = 0.72f))
@@ -1000,9 +1125,12 @@ fun ActivityPilotPlayerScreen(
                                                         size = 164.dp
                                                     )
                                                 }
+                                                if (lastBurstKey == (commandKey ?: "") && tapSparkleCount > 0) {
+                                                    CardStarBurst(trigger = tapSparkleCount, modifier = Modifier.matchParentSize())
+                                                }
                                             }
                                             Text(
-                                                text = "👆 点一点小卡片也能发出声音哦",
+                                                text = "👆 点一点小卡片听声音！",
                                                 fontFamily = PearlBodyFont,
                                                 fontSize = 12.sp,
                                                 color = PictureBookUiConstants.TEXT_COLOR_SECONDARY
@@ -1022,35 +1150,56 @@ fun ActivityPilotPlayerScreen(
                                 }
                             }
 
-                            // 底部互动反馈条 / 倒计时进度条 / 字幕气泡 + 音视频一键切换
+                            // 底部：老人陪玩提示 + 互动反馈条 + 独立可视倒计时（绝不互斥遮挡！）+ 音视频一键切换
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
+                                if (!step?.caregiverHint.isNullOrBlank() && !showVideoDemo) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(CraftedPalette.ButterTape.copy(alpha = 0.55f))
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "💡 大人这样带：${step!!.caregiverHint}",
+                                            fontFamily = PearlDisplayFont,
+                                            fontSize = 13.sp,
+                                            color = PictureBookUiConstants.TEXT_COLOR,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 2
+                                        )
+                                    }
+                                }
+
                                 if (!feedbackBanner.isNullOrBlank()) {
                                     WashiTapeBadge(
                                         text = feedbackBanner!!,
-                                        tapeColor = CraftedPalette.ButterTape
+                                        tapeColor = if (lastQuizOutcome == "CORRECT") CraftedPalette.MintFelt else CraftedPalette.ButterTape
                                     )
-                                } else if (state.phase == ActivityRunnerPhase.WAITING_RESPONSE && step != null && step.waitAfterSpeechMs >= 2000L) {
-                                    // 仅对 >=2s 的真实儿童留白展示可视化等待条，彻底消除 0.5s 过渡停顿“进度条一闪而过”的怪异感
-                                    val waitFraction = (state.remainingWaitMs.toFloat() / step.waitAfterSpeechMs.toFloat()).coerceIn(0f, 1f)
+                                }
+
+                                if (state.phase == ActivityRunnerPhase.WAITING_RESPONSE && step != null && state.totalWaitMs >= 2000L) {
+                                    val waitFraction = (state.remainingWaitMs.toFloat() / state.totalWaitMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(CraftedPalette.MintFelt.copy(alpha = 0.65f))
-                                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                                            .background(CraftedPalette.MintFelt.copy(alpha = 0.58f))
+                                            .padding(horizontal = 14.dp, vertical = 6.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Text(
-                                            text = "👂 留白等待中… ${String.format("%.1f", state.remainingWaitMs / 1000f)}s",
+                                            text = "⏱ 互动时间… ${String.format("%.1f", state.remainingWaitMs / 1000f)}s",
                                             fontFamily = PearlDisplayFont,
-                                            fontSize = 13.sp,
+                                            fontSize = 12.sp,
                                             color = PictureBookUiConstants.TEXT_COLOR
                                         )
-                                        Spacer(modifier = Modifier.height(5.dp))
+                                        Spacer(modifier = Modifier.height(4.dp))
                                         LinearProgressIndicator(
                                             progress = { waitFraction },
                                             modifier = Modifier
@@ -1061,20 +1210,20 @@ fun ActivityPilotPlayerScreen(
                                             trackColor = CraftedPalette.PaperSheetWarm
                                         )
                                     }
-                                } else if (spokenSubtitle.isNotBlank() && !showVideoDemo) {
+                                } else if (feedbackBanner.isNullOrBlank() && spokenSubtitle.isNotBlank() && !showVideoDemo) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(14.dp))
                                             .background(CraftedPalette.SkyPaper.copy(alpha = 0.42f))
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            .padding(horizontal = 12.dp, vertical = 7.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = "“$spokenSubtitle”",
                                             fontFamily = PearlBodyFont,
-                                            fontSize = 14.sp,
-                                            lineHeight = 20.sp,
+                                            fontSize = 13.sp,
+                                            lineHeight = 19.sp,
                                             color = PictureBookUiConstants.TEXT_COLOR,
                                             textAlign = TextAlign.Center
                                         )
@@ -1240,12 +1389,46 @@ private fun resolveInteractiveTargetTile(targetKey: String, index: Int): Interac
 }
 
 @Composable
+private fun CardStarBurst(
+    trigger: Int,
+    modifier: Modifier = Modifier
+) {
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(trigger) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, animationSpec = tween(durationMillis = 520, easing = EaseInOutSine))
+    }
+    val p = progress.value
+    if (p <= 0f || p >= 1f) return
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val maxR = size.minDimension * 0.56f
+        val colors = listOf(CraftedPalette.ButterTape, CraftedPalette.TerracottaHero, CraftedPalette.MintFelt, CraftedPalette.SkyPaper)
+        for (i in 0 until 10) {
+            val angle = (i * 36.0) * (Math.PI / 180.0)
+            val dist = maxR * (0.28f + 0.72f * p)
+            val px = cx + (kotlin.math.cos(angle) * dist).toFloat()
+            val py = cy + (kotlin.math.sin(angle) * dist).toFloat()
+            val r = (9.dp.toPx() * (1f - p * 0.75f)).coerceAtLeast(2f)
+            drawCircle(
+                color = colors[i % colors.size].copy(alpha = (1f - p).coerceIn(0f, 1f)),
+                radius = r,
+                center = androidx.compose.ui.geometry.Offset(px, py)
+            )
+        }
+    }
+}
+
+@Composable
 private fun InteractiveCraftActionTile(
     meta: CommandVisualMeta,
     emojiBadge: String,
     enLabel: String,
     bgColor: Color,
     showTapHint: Boolean = false,
+    highlightState: String? = null, // null | "CORRECT" | "RETRY"
+    burstToken: Int = 0,
     onClick: () -> Unit
 ) {
     val pulseTransition = rememberInfiniteTransition(label = "tilePulse")
@@ -1267,13 +1450,32 @@ private fun InteractiveCraftActionTile(
         ),
         label = "fingerBounce"
     )
+    val feedbackScale by animateFloatAsState(
+        targetValue = when (highlightState) {
+            "CORRECT" -> 1.12f
+            "RETRY" -> 0.94f
+            else -> 1f
+        },
+        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "tileFeedbackScale"
+    )
+    val borderColor = when (highlightState) {
+        "CORRECT" -> CraftedPalette.InkSuccessForest
+        "RETRY" -> CraftedPalette.InkErrorBerry.copy(alpha = 0.65f)
+        else -> if (showTapHint) CraftedPalette.TerracottaHero.copy(alpha = 0.72f) else CraftedPalette.PaperSheetWarm
+    }
+    val tileFill = when (highlightState) {
+        "CORRECT" -> CraftedPalette.MintFelt.copy(alpha = 0.95f)
+        else -> bgColor.copy(alpha = 0.92f)
+    }
 
     Box(
         modifier = Modifier
             .width(146.dp)
             .graphicsLayer {
-                scaleX = pulseScale
-                scaleY = pulseScale
+                val s = pulseScale * feedbackScale
+                scaleX = s
+                scaleY = s
             }
             .shadow(6.dp, RoundedCornerShape(24.dp), ambientColor = CraftedPalette.UmberShadow.copy(alpha = 0.24f))
             .bouncyClickable(onClickLabel = enLabel, onClick = onClick)
@@ -1281,17 +1483,17 @@ private fun InteractiveCraftActionTile(
             .background(CraftedPalette.UmberShadow.copy(alpha = 0.18f))
             .padding(bottom = 5.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(bgColor.copy(alpha = 0.90f))
+            .background(tileFill)
             .border(
-                width = if (showTapHint) 2.8.dp else 2.dp,
-                color = if (showTapHint) CraftedPalette.TerracottaHero.copy(alpha = 0.72f) else CraftedPalette.PaperSheetWarm,
+                width = if (highlightState != null) 3.4.dp else if (showTapHint) 2.8.dp else 2.dp,
+                color = borderColor,
                 shape = RoundedCornerShape(22.dp)
             )
             .padding(vertical = 10.dp, horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text = emojiBadge, fontSize = 24.sp)
+            Text(text = if (highlightState == "CORRECT") "⭐" else emojiBadge, fontSize = 24.sp)
             if (meta.illustrationType != ActionIllustrationType.NONE) {
                 Week1ActionIllustration(
                     type = meta.illustrationType,
@@ -1324,6 +1526,9 @@ private fun InteractiveCraftActionTile(
                     )
                 }
             }
+        }
+        if (burstToken > 0) {
+            CardStarBurst(trigger = burstToken, modifier = Modifier.matchParentSize())
         }
     }
 }

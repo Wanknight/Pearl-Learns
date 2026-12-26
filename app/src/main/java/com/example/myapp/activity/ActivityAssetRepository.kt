@@ -44,6 +44,30 @@ class ActivityAssetRepository(context: Context) {
     fun recommendHelloPilotUnitId(snapshot: ActivitySessionStore.Snapshot): String =
         resolveUnitIdForCourse(COURSE_213, snapshot)
 
+    /**
+     * 检查 assets/sfx/{key}.mp3 是否存在（供未来一键替换真实拟音/动物叫声，无需改代码）。
+     */
+    fun findOptionalSfxAsset(targetKey: String): String? {
+        val candidates = listOf("sfx/animals/$targetKey.mp3", "sfx/$targetKey.mp3")
+        return candidates.firstOrNull { path ->
+            runCatching { appContext.assets.open(path).use { true } }.getOrDefault(false)
+        }
+    }
+
+    fun badgeStickerIdForUnit(activityUnitId: String): String = when (activityUnitId) {
+        UNIT_HELLO_A1, UNIT_HELLO_A2 -> "sticker_pilot_213"
+        UNIT_FINGER_B1 -> "sticker_pilot_023"
+        UNIT_FARM_C1 -> "sticker_pilot_016"
+        else -> "sticker_pilot_${activityUnitId.take(16)}"
+    }
+
+    fun badgeTitleForUnit(activityUnitId: String): String = when (activityUnitId) {
+        UNIT_HELLO_A1, UNIT_HELLO_A2 -> "👏 拍手小达人奖章"
+        UNIT_FINGER_B1 -> "👆 小手指探险奖章"
+        UNIT_FARM_C1 -> "🐷 农场好朋友奖章"
+        else -> "🌟 陪玩闪亮奖章"
+    }
+
     companion object {
         const val VOICE_MANIFEST_ASSET = "voices/voice_manifest.json"
         const val COURSE_213 = "pilot_213"
