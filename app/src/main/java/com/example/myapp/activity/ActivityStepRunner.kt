@@ -31,6 +31,7 @@ data class ActivityRunnerState(
     val remainingWaitMs: Long = 0L,
     val totalWaitMs: Long = 0L,
     val waitExtensionsUsed: Int = 0,
+    val activePauseReasons: Set<PauseReason> = emptySet(),
     val pauseReason: PauseReason? = null,
     val pausedFromPhase: ActivityRunnerPhase? = null,
     val activeLessonMs: Long = 0L,
@@ -126,6 +127,7 @@ class ActivityStepRunner {
             remainingWaitMs = restoredWait,
             totalWaitMs = maxOf(restoredWait, step.waitAfterSpeechMs),
             waitExtensionsUsed = 0,
+            activePauseReasons = setOf(PauseReason.RESTORED_CHECKPOINT),
             pauseReason = PauseReason.RESTORED_CHECKPOINT,
             pausedFromPhase = resumedTargetPhase
         )
@@ -239,6 +241,14 @@ class ActivityStepRunner {
 
     fun pause(reason: PauseReason = PauseReason.USER_PAUSE): ActivityRunnerState {
         val current = _state.value
+        if (current.phase == ActivityRunnerPhase.PAUSED) {
+            // 多重暂停原因叠加：保留全部阻断原因（例如 EYE_REST 弹窗中切后台不会覆盖掉 EYE_REST）
+            val merged = current.activePauseReasons + reason
+            if (merged == current.activePauseReasons) return current
+            val updated = current.copy(activePauseReasons = merged)
+            _state.value = updated
+            return updated
+        }
         if (current.phase != ActivityRunnerPhase.PLAYING_AUDIO &&
             current.phase != ActivityRunnerPhase.WAITING_RESPONSE
         ) {
@@ -247,6 +257,7 @@ class ActivityStepRunner {
         val updated = current.copy(
             phase = ActivityRunnerPhase.PAUSED,
             activeStepToken = current.activeStepToken + 1L, // 暂停瞬间使迟到回调失效
+            activePauseReasons = setOf(reason),
             pauseReason = reason,
             pausedFromPhase = current.phase
         )
@@ -255,13 +266,31 @@ class ActivityStepRunner {
     }
 
     /**
+     * 解除单个阻断原因（如护眼弹窗结束），但不自动抢播；全部解除后仍须由家长显式 resume() 继续。
+     */
+    fun releasePauseReason(reason: PauseReason): ActivityRunnerState {
+        val current = _state.value
+        if (current.phase != ActivityRunnerPhase.PAUSED) return current
+        val remaining = current.activePauseReasons - reason
+        if (remaining == current.activePauseReasons) return current
+        val updated = current.copy(
+            activePauseReasons = remaining,
+            pauseReason = remaining.firstOrNull()
+        )
+        _state.value = updated
+        return updated
+    }
+
+    /**
      * 家长主动继续：
+     * - 若仍存在外部阻断（如 EYE_REST 未解除），拒绝抢播；
      * - 若在等待期间暂停且仍有剩余等待，继续剩余等待；
      * - 若在播音期间暂停，从当前完整口令或自然乐句起点重新播放。
      */
     fun resume(): ActivityRunnerState {
         val current = _state.value
         if (current.phase != ActivityRunnerPhase.PAUSED) return current
+        if (PauseReason.EYE_REST in current.activePauseReasons) return current
         val step = current.currentStep ?: return current
         val targetPhase = if (current.pausedFromPhase == ActivityRunnerPhase.WAITING_RESPONSE && current.remainingWaitMs > 0L) {
             ActivityRunnerPhase.WAITING_RESPONSE
@@ -271,6 +300,7 @@ class ActivityStepRunner {
         val updated = current.copy(
             phase = targetPhase,
             activeStepToken = current.activeStepToken + 1L,
+            activePauseReasons = emptySet(),
             pauseReason = null,
             pausedFromPhase = null
         )
@@ -294,6 +324,7 @@ class ActivityStepRunner {
             remainingWaitMs = if (phase == ActivityRunnerPhase.WAITING_RESPONSE) step.waitAfterSpeechMs else 0L,
             totalWaitMs = if (phase == ActivityRunnerPhase.WAITING_RESPONSE) step.waitAfterSpeechMs else 0L,
             waitExtensionsUsed = 0,
+            activePauseReasons = emptySet(),
             pauseReason = null,
             pausedFromPhase = null,
             errorMessage = null
@@ -382,6 +413,7 @@ class ActivityStepRunner {
             remainingWaitMs = if (nextPhase == ActivityRunnerPhase.WAITING_RESPONSE) nextStep.waitAfterSpeechMs else 0L,
             totalWaitMs = if (nextPhase == ActivityRunnerPhase.WAITING_RESPONSE) nextStep.waitAfterSpeechMs else 0L,
             waitExtensionsUsed = 0,
+            activePauseReasons = emptySet(),
             pauseReason = null,
             pausedFromPhase = null,
             errorMessage = null

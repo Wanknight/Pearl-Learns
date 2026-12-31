@@ -348,7 +348,7 @@ fun ActivityPilotPlayerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // 9. 护眼休息弹窗接管：立即冻结全部音视频与等待
+    // 9. 护眼休息弹窗接管：立即冻结全部音视频与等待；弹窗解除后仅移除阻断，等待家长显式继续
     LaunchedEffect(isEyeRestPaused) {
         if (isEyeRestPaused) {
             player.pause()
@@ -356,6 +356,8 @@ fun ActivityPilotPlayerScreen(
             cueTapPlayer.pause()
             runner.pause(PauseReason.EYE_REST)
             runner.toCheckpoint()?.let { sessionStore.saveCheckpoint(it) }
+        } else {
+            runner.releasePauseReason(PauseReason.EYE_REST)
         }
     }
 

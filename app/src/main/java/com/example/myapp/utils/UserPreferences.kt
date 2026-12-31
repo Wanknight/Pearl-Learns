@@ -152,8 +152,61 @@ class UserPreferences internal constructor(private val prefs: SharedPreferences)
         lastStudyDate = today
     }
     
+    /**
+     * 原子同步提交陪玩奖励（单一 commit() 确认落盘，含 rewardKey 幂等去重，防止重放双倍加星）。
+     * 返回 true 表示本次写入已确认落盘或已应用过该 rewardKey；false 表示磁盘写入失败。
+     */
+    fun commitPilotRewardIdempotent(
+        rewardKey: String,
+        starsAwarded: Int,
+        stickerId: String?,
+        studyDateIso: String
+    ): Boolean {
+        val applied = (prefs.getStringSet(KEY_APPLIED_PILOT_REWARD_KEYS, emptySet()) ?: emptySet()).toMutableSet()
+        if (rewardKey in applied) {
+            return true
+        }
+        applied.add(rewardKey)
+        val dates = completedStudyDatesIso.toMutableSet()
+        if (studyDateIso.isNotBlank()) dates.add(studyDateIso)
+        val stickers = unlockedStickers.toMutableSet()
+        if (!stickerId.isNullOrBlank()) stickers.add(stickerId)
+        val nextStars = totalStars + starsAwarded.coerceAtLeast(1)
+        val nextConsecutive = computeNextConsecutiveDays()
+        val todayZeroMs = currentDayZeroMillis()
+        return prefs.edit()
+            .putStringSet(KEY_APPLIED_PILOT_REWARD_KEYS, applied)
+            .putInt(KEY_TOTAL_STARS, nextStars)
+            .putStringSet(KEY_COMPLETED_STUDY_DATES, dates)
+            .putStringSet(KEY_UNLOCKED_STICKERS, stickers)
+            .putInt(KEY_CONSECUTIVE_DAYS, nextConsecutive)
+            .putLong(KEY_LAST_STUDY_DATE, todayZeroMs)
+            .commit()
+    }
+
+    private fun currentDayZeroMillis(): Long = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, 0)
+        set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0)
+        set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    private fun computeNextConsecutiveDays(): Int {
+        val today = currentDayZeroMillis()
+        val lastDate = lastStudyDate
+        if (lastDate == 0L) return 1
+        val oneDayMs = 24 * 60 * 60 * 1000L
+        val diffDays = kotlin.math.round((today - lastDate).toDouble() / oneDayMs).toLong()
+        return when {
+            diffDays == 0L -> consecutiveDays.coerceAtLeast(1)
+            diffDays == 1L -> consecutiveDays + 1
+            else -> 1
+        }
+    }
+
     companion object {
         private const val PREFS_NAME = "user_preferences"
+        private const val KEY_APPLIED_PILOT_REWARD_KEYS = "applied_pilot_reward_keys"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         private const val KEY_FONT_SIZE_SCALE = "font_size_scale"
         private const val KEY_DARK_MODE = "dark_mode"

@@ -231,6 +231,7 @@ fun HomeScreen(
                                     )
                                     CraftDurationToggle(
                                         isShort = preferShortPilot,
+                                        isFarmSelected = selectedPilotCourseKey == ActivityAssetRepository.COURSE_016,
                                         onToggle = onTogglePreferShort
                                     )
                                 }
@@ -664,13 +665,32 @@ private fun StitchedFeltPlayButton(
 }
 
 /**
- * 轻巧的课长小切换（5分钟 / 7分钟，极简文字不喧宾夺主）
+ * 轻巧的课长小切换（传统样板课显示短/标准；农场纸偶剧场改为“不用道具 · 随时可停”，不再硬编码误导 5/7 分钟）
  */
 @Composable
 private fun CraftDurationToggle(
     isShort: Boolean,
+    isFarmSelected: Boolean = false,
     onToggle: (Boolean) -> Unit
 ) {
+    if (isFarmSelected) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(CraftedPalette.PaperSheetWarm.copy(alpha = 0.92f))
+                .border(1.5.dp, CraftedPalette.UmberShadow.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
+                .padding(horizontal = 16.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "🎭 纸偶剧场 · 随时可停",
+                fontFamily = PearlDisplayFont,
+                fontSize = 13.sp,
+                color = PictureBookUiConstants.TEXT_COLOR
+            )
+        }
+        return
+    }
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(20.dp))
@@ -679,8 +699,8 @@ private fun CraftDurationToggle(
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        DurationPill(label = "7分钟", selected = !isShort, onClick = { onToggle(false) })
-        DurationPill(label = "5分钟", selected = isShort, onClick = { onToggle(true) })
+        DurationPill(label = "标准版", selected = !isShort, onClick = { onToggle(false) })
+        DurationPill(label = "精简版", selected = isShort, onClick = { onToggle(true) })
     }
 }
 

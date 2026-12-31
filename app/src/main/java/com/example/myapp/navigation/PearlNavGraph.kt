@@ -41,6 +41,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.myapp.ROUTE_ACTIVITY_PILOT
 import com.example.myapp.ROUTE_DAILY_PLAN_DETAIL
+import com.example.myapp.ROUTE_FARM_DIORAMA
 import com.example.myapp.ROUTE_LEARNING_GOALS
 import com.example.myapp.ROUTE_LEARNING_REPORT
 import com.example.myapp.ROUTE_LESSON_COMPLETE
@@ -55,6 +56,8 @@ import com.example.myapp.ROUTE_WEEK_LEARNING
 import com.example.myapp.activity.ActivityAssetRepository
 import com.example.myapp.activity.ActivityPilotPlayerScreen
 import com.example.myapp.advisor.ParentAdvisorScreen
+import com.example.myapp.farm.FarmCourseId
+import com.example.myapp.farm.FarmDioramaScreen
 import com.example.myapp.core.AppContainer
 import com.example.myapp.database.WeekPlan
 import com.example.myapp.media.ui.AudioPlayerScreen
@@ -177,6 +180,7 @@ fun PearlAppShell(
             currentMediaResource != null &&
             currentRoute != ROUTE_WEEK_LEARNING &&
             currentRoute != ROUTE_ACTIVITY_PILOT &&
+            currentRoute != ROUTE_FARM_DIORAMA &&
             currentRoute != ROUTE_LESSON_COMPLETE &&
             currentRoute != ROUTE_MEDIA_PLAYER
         val miniPlayerHeightDp = 96.dp
@@ -276,8 +280,16 @@ fun PearlAppShell(
                                 navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
                             }
                         },
-                        pilotTitle = recommendedPilotSpec?.title ?: "Hello Hello! · 今天谁来打招呼",
-                        pilotPostureHint = recommendedPilotSpec?.postureAndProps ?: "坐着或站着都能玩 · 不用准备东西",
+                        pilotTitle = if (selectedPilotCourseKey == ActivityAssetRepository.COURSE_016) {
+                            "小鸭子藏在哪儿 · 快乐农场"
+                        } else {
+                            recommendedPilotSpec?.title ?: "Hello Hello! · 今天谁来打招呼"
+                        },
+                        pilotPostureHint = if (selectedPilotCourseKey == ActivityAssetRepository.COURSE_016) {
+                            "不用道具 · 随时可停"
+                        } else {
+                            recommendedPilotSpec?.postureAndProps ?: "坐着或站着都能玩 · 不用准备东西"
+                        },
                         pilotHandoffHint = latestHandoff?.nextSuggestion,
                         pilotCourses = ActivityAssetRepository.ALL_PILOT_COURSES,
                         selectedPilotCourseKey = selectedPilotCourseKey,
@@ -290,10 +302,38 @@ fun PearlAppShell(
                         onStartPilotPlay = { useShort ->
                             activePilotIsShort = useShort
                             container.userPreferences.preferShortActivityLesson = useShort
-                            activePilotUnitId = recommendedPilotId
+                            if (selectedPilotCourseKey == ActivityAssetRepository.COURSE_016) {
+                                navController.navigate(ROUTE_FARM_DIORAMA) {
+                                    launchSingleTop = true
+                                }
+                            } else {
+                                activePilotUnitId = recommendedPilotId
+                                navController.navigate(ROUTE_ACTIVITY_PILOT) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        }
+                    )
+                }
+
+                composable(ROUTE_FARM_DIORAMA) {
+                    FarmDioramaScreen(
+                        initialCourseId = FarmCourseId.DUCK_HIDE_SEEK,
+                        profile = childProfile,
+                        profileStore = profileStore,
+                        assetRepository = container.activityAssetRepository,
+                        mediaPlayerService = container.mediaPlayerService,
+                        isEyeRestPaused = showEyeRestDialog,
+                        onOpenFullFarmSong = {
+                            activePilotUnitId = ActivityAssetRepository.UNIT_FARM_C1
+                            activePilotIsShort = false
                             navController.navigate(ROUTE_ACTIVITY_PILOT) {
                                 launchSingleTop = true
                             }
+                        },
+                        onBackToHome = {
+                            homeViewModel.loadHomeData()
+                            navController.popBackStack()
                         }
                     )
                 }

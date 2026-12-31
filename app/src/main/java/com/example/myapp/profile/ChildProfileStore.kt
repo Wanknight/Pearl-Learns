@@ -154,20 +154,32 @@ class ChildProfileStore(
     }
 
     /**
-     * 陪玩样板课完成激励（真实到账 +2 小星星与专属歌曲小奖章，不干扰正式 36 周关卡进度）。
+     * 陪玩样板课完成激励（同步 commit + rewardKey 幂等确认；失败时返回 false，绝不虚报到账）。
      */
     fun recordPilotCompletion(
         starsAwarded: Int = 2,
         stickerId: String? = null,
-        dateIso: String = todayIso()
-    ) {
-        preferences.updateConsecutiveDays()
-        preferences.addStars(starsAwarded.coerceAtLeast(1))
-        preferences.recordStudyDateIso(dateIso)
-        if (!stickerId.isNullOrBlank()) {
-            preferences.unlockSticker(stickerId)
+        dateIso: String = todayIso(),
+        rewardKey: String? = null
+    ): Boolean {
+        val ok = if (!rewardKey.isNullOrBlank()) {
+            preferences.commitPilotRewardIdempotent(
+                rewardKey = rewardKey,
+                starsAwarded = starsAwarded,
+                stickerId = stickerId,
+                studyDateIso = dateIso
+            )
+        } else {
+            preferences.updateConsecutiveDays()
+            preferences.addStars(starsAwarded.coerceAtLeast(1))
+            preferences.recordStudyDateIso(dateIso)
+            if (!stickerId.isNullOrBlank()) {
+                preferences.unlockSticker(stickerId)
+            }
+            true
         }
-        refresh()
+        if (ok) refresh()
+        return ok
     }
 
     fun resetProgress() {

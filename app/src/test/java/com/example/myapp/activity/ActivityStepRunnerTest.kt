@@ -98,7 +98,11 @@ class ActivityStepRunnerTest {
         assertEquals(paused, runner.onMediaEnded(s0.activeStepToken, playedMs = 100L))
         assertEquals(2800L, runner.state.value.remainingWaitMs)
 
-        // Explicit resume continues remaining 2800ms wait
+        // Cannot resume while EYE_REST blocker is still active
+        assertEquals(ActivityRunnerPhase.PAUSED, runner.resume().phase)
+
+        // Release EYE_REST blocker -> explicit resume continues remaining 2800ms wait
+        runner.releasePauseReason(PauseReason.EYE_REST)
         val resumed = runner.resume()
         assertEquals(ActivityRunnerPhase.WAITING_RESPONSE, resumed.phase)
         assertEquals(2800L, resumed.remainingWaitMs)
