@@ -39,6 +39,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapp.ui.components.CardSize
+import com.example.myapp.pearl.PearlFriendPicker
+import com.example.myapp.pearl.PearlFriend
+import com.example.myapp.pearl.PearlCompanionState
 import com.example.myapp.ui.components.PearlMascotAvatar
 import com.example.myapp.ui.components.PearlMood
 import com.example.myapp.ui.components.PictureBookBackground
@@ -87,6 +90,8 @@ private val AgePresets = listOf(
 fun OnboardingScreen(
     initialNickname: String = "小珍珠",
     initialAgeMonths: Int = 18,
+    companion: PearlCompanionState,
+    onPickFriend: (PearlFriend) -> Unit,
     onComplete: (nickname: String, ageMonths: Int) -> Unit,
     onSkip: () -> Unit
 ) {
@@ -115,6 +120,7 @@ fun OnboardingScreen(
 
                 PearlMascotAvatar(
                     mood = page.mood,
+                    companion = companion,
                     size = 132.dp
                 )
 
@@ -139,6 +145,13 @@ fun OnboardingScreen(
                     lineHeight = 25.sp
                 )
 
+                if (currentPage == 0) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text("选一个伙伴，陪你一起学", fontFamily = PearlDisplayFont,
+                        color = PictureBookUiConstants.TEXT_COLOR, fontSize = 17.sp)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    PearlFriendPicker(companion.friend, onPickFriend)
+                }
                 if (currentPage == pageCount - 1) {
                     Spacer(modifier = Modifier.height(18.dp))
                     PictureBookBaseCard(

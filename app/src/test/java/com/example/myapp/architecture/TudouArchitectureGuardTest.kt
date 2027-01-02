@@ -2,6 +2,12 @@ package com.example.myapp.architecture
 
 import androidx.compose.ui.graphics.Color
 import com.example.myapp.ui.theme.CraftedPalette
+import com.example.myapp.pearl.PearlAvatarResources
+import com.example.myapp.pearl.PearlCompanionCatalog
+import com.example.myapp.pearl.PearlCosmeticSlot
+import com.example.myapp.pearl.PearlFriend
+import com.example.myapp.pearl.pearlPose
+import com.example.myapp.ui.components.PearlMood
 import org.json.JSONObject
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,6 +15,42 @@ import java.io.File
 import kotlin.math.pow
 
 class TudouArchitectureGuardTest {
+
+    @Test
+    fun pearlArtworkGuard_allCompanionsHaveDistinctPosesAndCompleteWardrobes() {
+        val images = mutableSetOf<Int>()
+        for (friend in PearlFriend.entries) {
+            for (mood in PearlMood.entries) {
+                val pose = pearlPose(friend, mood)
+                for (item in PearlCompanionCatalog.itemsFor(PearlCosmeticSlot.OUTFIT)) {
+                    val art = pose.dressed(item.id)
+                    for (res in listOf(art.base, art.fleece, art.edge)) {
+                        assertTrue("Repeated artwork for $friend $mood ${item.id}", images.add(res))
+                    }
+                }
+                assertTrue(pose.hat.y >= 80 && pose.hat.x in 80..368)
+                assertTrue(pose.hat.ribbonX in 49..399 && pose.hat.ribbonY in 57..399)
+                assertTrue(pose.pin.x in 37..411 && pose.pin.y in 37..411)
+            }
+        }
+        for (item in PearlCompanionCatalog.items.filterNot { it.isDefaultNone }) {
+            when (item.slot) {
+                PearlCosmeticSlot.OUTFIT -> Unit // Checked for every pose above
+                PearlCosmeticSlot.SKIN -> {
+                    val palette = PearlCompanionCatalog.skinPaletteFor(item.id)
+                    if (item.id == "skin_cream") {
+                        assertTrue(palette.tintStrength == 0f)
+                    } else {
+                        assertTrue(palette.tintStrength > 0f)
+                        val colors = PearlFriend.entries.map { palette.furColor(it) }
+                        assertTrue("Missing companion colors for ${item.id}", colors.distinct().size == colors.size)
+                    }
+                }
+                PearlCosmeticSlot.BACKDROP -> assertTrue(images.add(PearlAvatarResources.backdrop(item.id)))
+                else -> assertTrue(images.add(requireNotNull(PearlAvatarResources.accessoryDrawableRes(item.id))))
+            }
+        }
+    }
 
     private fun resolveAppModuleRoot(): File {
         val cwd = File(System.getProperty("user.dir") ?: ".")

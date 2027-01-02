@@ -64,8 +64,27 @@ class PearlCompanionTest {
         assertEquals(3, migrated.level)
         assertEquals(PearlGrowthStage.EXPLORER, migrated.growthStage)
         assertEquals("skin_peach", migrated.equippedSkinId)
-        assertEquals(PearlCompanionCatalog.DEFAULT_OUTFIT_ID, migrated.equippedOutfitId)
+        assertEquals("outfit_scarf", migrated.equippedOutfitId)
         assertEquals(PearlCompanionCatalog.DEFAULT_CHARM_ID, migrated.equippedCharmId)
+    }
+
+    @Test
+    fun partnerChoicePersistsAcrossDressUpAndKeepsV2Wallet() {
+        val legacy = PearlCompanionState.decode(
+            """{"version":2,"level":4,"spentStars":7,"hat":"hat_bow","ownedItems":["hat_bow"],"outfit":"outfit_scarf"}"""
+        )
+        assertEquals(PearlFriend.RABBIT, legacy.friend)
+        assertEquals("outfit_scarf", legacy.equippedOutfitId)
+        assertEquals(PearlFriend.RABBIT, PearlCompanionState.decode("""{"friend":"unknown"}""").friend)
+        for (friend in PearlFriend.entries) {
+            val chosen = PearlCompanionState.decode(legacy.copy(friend = friend).encode())
+            assertEquals(friend, chosen.friend)
+            assertEquals(legacy, chosen.copy(friend = PearlFriend.RABBIT))
+            assertEquals(7, chosen.spentStars)
+            assertEquals(4, chosen.level)
+            assertEquals("hat_bow", chosen.equippedHatId)
+            assertEquals(friend, chosen.buyItem("bg_starry", 20)?.friend)
+        }
     }
 
     @Test

@@ -11,6 +11,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -24,21 +25,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapp.pearl.LocalPearlCompanion
+import com.example.myapp.pearl.PEARL_CANVAS
 import com.example.myapp.pearl.PearlAvatarResources
 import com.example.myapp.pearl.PearlCompanionState
+import com.example.myapp.pearl.PearlFriend
+import com.example.myapp.pearl.HatSeat
+import com.example.myapp.pearl.PinSeat
+import com.example.myapp.pearl.pearlPose
 import com.example.myapp.ui.theme.CraftedPalette
 import com.example.myapp.ui.theme.LocalAnimationsEnabled
 import com.example.myapp.ui.theme.PearlBodyFont
@@ -57,7 +68,7 @@ enum class PearlMood(val label: String) {
 /**
  * 品牌伴学 IP 角色「小珍珠 Pearl」统一分层渲染组件
  * - 采用与农场毛毡贴图一致的手工羊毛毡 + 暖奶白剪纸贴纸风格
- * - 三层分离渲染：暖白剪纸外框 / 独立可换肤身体层 / 独立五官缝线层 + 可插拔服饰头饰配饰层
+ * - 每个伙伴和动作有独立着装原画，头饰和别针随姿态定位。
  * - 动画状态延后至 graphicsLayer 绘制阶段读取，零 60fps 组合阶段重排开销
  * - 尊重 LocalAnimationsEnabled 开关
  */
@@ -75,19 +86,11 @@ fun PearlMascotAvatar(
     val runAnim = animated && globalAnimEnabled
     val density = LocalDensity.current
 
-    val layers = remember(mood) { PearlAvatarResources.moodLayers(mood) }
-    val activeState = companion ?: PearlCompanionState()
-    val bodyColorFilter = remember(activeState.equippedSkinId) {
-        PearlAvatarResources.skinBodyColorFilter(activeState.skinPalette)
-    }
-    val outfitRes = remember(activeState.equippedOutfitId) {
-        PearlAvatarResources.accessoryDrawableRes(activeState.equippedOutfitId)
-    }
-    val hatRes = remember(activeState.equippedHatId) {
-        PearlAvatarResources.accessoryDrawableRes(activeState.equippedHatId)
-    }
-    val charmRes = remember(activeState.equippedCharmId) {
-        PearlAvatarResources.accessoryDrawableRes(activeState.equippedCharmId)
+    val activeState = companion ?: LocalPearlCompanion.current
+    val pose = remember(activeState.friend, mood) { pearlPose(activeState.friend, mood) }
+    val layers = pose.dressed(activeState.equippedOutfitId)
+    val bodyColorFilter = remember(activeState.equippedSkinId, activeState.friend) {
+        PearlAvatarResources.fleeceColorFilter(activeState.skinPalette, activeState.friend)
     }
 
     val bobState: State<Float>
@@ -149,76 +152,123 @@ fun PearlMascotAvatar(
             },
         contentAlignment = Alignment.Center
     ) {
-        // Layer 1: 暖奶白剪纸贴纸外轮廓 + 柔和底影（永不被皮肤染色）
-        if (showBorder) {
-            Image(
-                painter = painterResource(id = layers.outlineRes),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-
-        // Layer 2: 纯粹可换肤羊毛毡身体层（无白边，换肤丝滑无噪点）
-        Image(
-            painter = painterResource(id = layers.bodyRes),
-            contentDescription = "小珍珠 Pearl",
-            contentScale = ContentScale.Fit,
-            colorFilter = bodyColorFilter,
-            modifier = Modifier.fillMaxSize()
-        )
-
-        // Layer 3: 独立五官表情与手缝线层（深可可纽扣眼与双高光始终锐利通透）
-        Image(
-            painter = painterResource(id = layers.faceRes),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize()
-        )
-
-        // 服装与头饰共享姿态旋转矩阵（与身体倾角及轻微上下浮动严格对齐）
-        val accessoryModifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                transformOrigin = TransformOrigin(0.5f, 0.52f)
-                rotationZ = layers.accessoryRotationDeg
-                translationY = this.size.height * layers.bodyOffsetYFraction
+        val ears = if (runAnim && activeState.friend == PearlFriend.RABBIT && size >= 72.dp) {
+            Modifier.shellEars(mood, swayState)
+        } else Modifier
+        Box(Modifier.fillMaxSize().then(ears)) {
+            if (showBorder) {
+                Image(painterResource(layers.edge), null, Modifier.fillMaxSize())
             }
-
-        // Layer 4: 服饰层（如针织蓝围巾、园丁背带裤、手作围裙、勇者披风）
-        outfitRes?.let { res ->
             Image(
-                painter = painterResource(id = res),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = accessoryModifier
+                painterResource(layers.base),
+                "${activeState.friend.title} · ${mood.label}",
+                Modifier.fillMaxSize()
             )
+            if (bodyColorFilter != null) {
+                Image(
+                    painterResource(layers.fleece), null, Modifier.fillMaxSize(),
+                    colorFilter = bodyColorFilter
+                )
+            }
+            PearlPin(pose.pin, activeState.equippedCharmId, size)
         }
-
-        // Layer 5: 头饰层（如小草帽、红结发箍、兔耳发箍、小皇冠）
-        hatRes?.let { res ->
-            Image(
-                painter = painterResource(id = res),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = accessoryModifier
-            )
-        }
-
-        // Layer 6: 小配饰层（如向日葵、迷你绘本、牧场小铃铛、星星魔法棒）
-        charmRes?.let { res ->
-            Image(
-                painter = painterResource(id = res),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+        PearlHat(pose.hat, activeState, size)
 
         // Layer 7: 情绪小特效（仅在较大尺寸或需要情绪表达时轻柔点缀）
         if (showMoodFx && size >= 52.dp) {
             PearlMoodFxOverlay(mood = mood, size = size)
         }
+    }
+}
+
+// Keep the ears' pivot at the root in the 448 px pose. Overlap the cut by 4 px
+// so the wool, its recolour layer and the sticker edge move together without a seam.
+private fun Modifier.shellEars(mood: PearlMood, sway: State<Float>) = drawWithCache {
+    val unit = size.width / PEARL_CANVAS
+    fun ear(x: Int, y: Int, swing: Float, vararg points: Int): Triple<Path, Offset, Float> {
+        val mask = Path().apply {
+            moveTo(points[0] * unit, points[1] * unit)
+            for (i in 2 until points.size step 2) lineTo(points[i] * unit, points[i + 1] * unit)
+            close()
+        }
+        return Triple(mask, Offset(x * unit, y * unit), swing)
+    }
+    val ears = when (mood) {
+        PearlMood.WAVE -> listOf(ear(172, 161, 2.4f, 0,0, 448,0, 448,190, 268,189, 186,165, 95,134, 0,134))
+        PearlMood.DANCE -> listOf(ear(191, 150, 0.9f, 0,0, 191,0, 191,281, 0,281))
+        PearlMood.LISTEN -> listOf(
+            ear(138, 172, 2.5f, 0,0, 138,0, 138,242, 0,242),
+            ear(310, 173, -2.5f, 310,0, 448,0, 448,240, 310,240)
+        )
+        PearlMood.CHEER -> listOf(
+            ear(153, 155, 1.9f, 0,0, 216,0, 216,142, 33,187, 0,187),
+            ear(278, 155, -1.9f, 223,0, 448,0, 448,186, 223,141)
+        )
+        PearlMood.GUIDE -> listOf(ear(322, 171, -2.2f, 322,0, 448,0, 448,255, 322,255))
+        PearlMood.THINK, PearlMood.SLEEP -> emptyList()
+    }
+    val cut = Path().apply {
+        for ((mask, pivot) in ears) {
+            val overlap = when (mood) {
+                PearlMood.DANCE -> Offset(-6f, 0f)
+                PearlMood.LISTEN, PearlMood.GUIDE -> Offset(if (pivot.x < size.width / 2) -4f else 4f, 0f)
+                else -> Offset(0f, -4f)
+            }
+            addPath(mask, overlap * unit)
+        }
+    }
+    onDrawWithContent {
+        if (ears.isEmpty()) {
+            drawContent()
+        } else {
+            for ((mask, pivot, swing) in ears) {
+                rotate(swing * sway.value, pivot) {
+                    clipPath(mask) { this@onDrawWithContent.drawContent() }
+                }
+            }
+            clipPath(cut, ClipOp.Difference) { this@onDrawWithContent.drawContent() }
+        }
+    }
+}
+
+@Composable
+private fun PearlHat(seat: HatSeat, state: PearlCompanionState, size: Dp) {
+    val id = state.equippedHatId
+    val hat = PearlAvatarResources.accessoryDrawableRes(id) ?: return
+    val ribbon = id == "hat_bow" || id == "hat_bunny"
+    val width = when (id) {
+        "hat_straw" -> when (state.friend) {
+            PearlFriend.RABBIT -> 159
+            PearlFriend.JOEY -> 138
+            PearlFriend.OTTER -> 146
+        }
+        "hat_crown" -> 108
+        "hat_bunny" -> 86
+        else -> 98
+    }
+    val x = if (ribbon) seat.ribbonX else seat.x
+    val y = if (ribbon) seat.ribbonY - 8 else seat.y - 22
+    PearlAccessory(hat, size, x, y, width, seat.tilt)
+}
+
+// Draw the pin inside the moving ear layer. A hat stays on the head.
+@Composable
+private fun PearlPin(seat: PinSeat, id: String, size: Dp) {
+    val pin = PearlAvatarResources.accessoryDrawableRes(id) ?: return
+    val width = if (id == "charm_star") 74 else 66
+    PearlAccessory(pin, size, seat.x, seat.y, width, seat.tilt)
+}
+
+@Composable
+private fun PearlAccessory(res: Int, size: Dp, x: Int, y: Int, width: Int, tilt: Int) {
+    val unit = size / PEARL_CANVAS
+    Box(Modifier.size(size)) {
+        Image(
+            painterResource(res), null,
+            Modifier.absoluteOffset(unit * (x - width / 2f), unit * (y - width / 2f))
+                .size(unit * width)
+                .rotate(tilt.toFloat())
+        )
     }
 }
 
@@ -322,7 +372,7 @@ private fun PearlMoodFxOverlay(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = this.size.width
                 val h = this.size.height
-                drawSparkleCross(Offset(w * 0.89f, h * 0.34f), w * 0.052f, Color(0xFFF6C644))
+                drawSparkleCross(Offset(w * 0.895f, h * 0.16f), w * 0.052f, Color(0xFFF6C644))
             }
         }
         PearlMood.WAVE -> Unit

@@ -5,6 +5,7 @@ import com.example.myapp.farm.FarmJournal
 import com.example.myapp.farm.FarmVisit
 import com.example.myapp.farm.FarmOutcome
 import com.example.myapp.pearl.PearlCompanionState
+import com.example.myapp.pearl.PearlFriend
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -212,6 +213,10 @@ class ChildProfileStore(
         val ok = preferences.editFarmJournal { it.copy(seenGuides = it.seenGuides + guideId) }
         if (ok) refresh()
         return ok
+    }
+
+    fun selectPearlFriend(friend: PearlFriend) {
+        if (preferences.editPearlCompanion { it.copy(friend = friend) }) refresh()
     }
 
     fun upgradePearlLevel(): Boolean {

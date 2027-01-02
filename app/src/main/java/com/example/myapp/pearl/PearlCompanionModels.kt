@@ -12,10 +12,10 @@ enum class PearlLayerOrder {
     EVOLUTION_AURA,
     OUTLINE,
     BODY,
-    FACE,
-    OUTFIT,
-    HAT,
+    OUTFIT, // 服饰与身体共用一张穿衣原画
+    FLEECE,
     CHARM,
+    HAT,
     MOOD_FX,
     BADGE
 }
@@ -43,15 +43,21 @@ enum class PearlGrowthStage(
 }
 
 /**
- * 皮肤着色配方（仅作用于独立纯羊毛毡身体层 pearl_body_*，五官与贴纸白边永不变脏）。
+ * 皮肤着色配方（仅作用于可染色绒毛层 *_fleece，五官与贴纸白边永不变脏）。
  */
 data class PearlSkinPalette(
-    val tintHex: Long,
+    val rabbitHex: Long,
+    val joeyHex: Long,
+    val otterHex: Long,
     val tintStrength: Float,
     val auraHex: Long,
     val ringHex: Long
 ) {
-    val tintColor: Color get() = Color(tintHex)
+    fun furColor(friend: PearlFriend): Color = when (friend) {
+        PearlFriend.RABBIT -> Color(rabbitHex)
+        PearlFriend.JOEY -> Color(joeyHex)
+        PearlFriend.OTTER -> Color(otterHex)
+    }
     val auraColor: Color get() = Color(auraHex)
     val ringColor: Color get() = Color(ringHex)
 }
@@ -83,7 +89,7 @@ data class PearlLevelSpec(
 }
 
 enum class PearlCosmeticSlot(val label: String, val layer: PearlLayerOrder) {
-    SKIN("皮肤", PearlLayerOrder.BODY),
+    SKIN("皮肤", PearlLayerOrder.FLEECE),
     HAT("头饰", PearlLayerOrder.HAT),
     OUTFIT("服饰", PearlLayerOrder.OUTFIT),
     CHARM("配饰", PearlLayerOrder.CHARM),
@@ -110,6 +116,16 @@ data class PearlCosmeticItem(
             id == PearlCompanionCatalog.DEFAULT_CHARM_ID
 }
 
+enum class PearlFriend(val id: String, val title: String) {
+    RABBIT("rabbit", "贝音兔"),
+    JOEY("joey", "珊跳跳"),
+    OTTER("otter", "浪卷卷");
+
+    companion object {
+        fun fromId(id: String) = entries.firstOrNull { it.id == id } ?: RABBIT
+    }
+}
+
 data class PearlCompanionState(
     val level: Int = 1,
     val spentStars: Int = 0,
@@ -118,7 +134,8 @@ data class PearlCompanionState(
     val equippedHatId: String = DEFAULT_HAT_ID,
     val equippedOutfitId: String = DEFAULT_OUTFIT_ID,
     val equippedCharmId: String = DEFAULT_CHARM_ID,
-    val equippedBackdropId: String = DEFAULT_BACKDROP_ID
+    val equippedBackdropId: String = DEFAULT_BACKDROP_ID,
+    val friend: PearlFriend = PearlFriend.RABBIT
 ) {
     val levelSpec: PearlLevelSpec
         get() = PearlCompanionCatalog.levelFor(level)
@@ -201,7 +218,8 @@ data class PearlCompanionState(
     }
 
     fun encode(): String = JSONObject().apply {
-        put("version", 2)
+        put("version", 3)
+        put("friend", friend.id)
         put("level", level)
         put("spentStars", spentStars)
         put("ownedItems", JSONArray(ownedItems.toList()))
@@ -215,8 +233,9 @@ data class PearlCompanionState(
     companion object {
         const val DEFAULT_SKIN_ID = "skin_cream"
         const val DEFAULT_HAT_ID = "hat_none"
-        const val DEFAULT_OUTFIT_ID = "outfit_scarf"
         const val OUTFIT_NONE_ID = "outfit_none"
+        const val DEFAULT_OUTFIT_ID = OUTFIT_NONE_ID
+        const val CLASSIC_SCARF_ID = "outfit_scarf"
         const val DEFAULT_CHARM_ID = "charm_none"
         const val DEFAULT_BACKDROP_ID = "bg_workshop"
 
@@ -224,7 +243,7 @@ data class PearlCompanionState(
             DEFAULT_SKIN_ID,
             DEFAULT_HAT_ID,
             DEFAULT_OUTFIT_ID,
-            OUTFIT_NONE_ID,
+            CLASSIC_SCARF_ID,
             DEFAULT_CHARM_ID,
             DEFAULT_BACKDROP_ID
         )
@@ -240,8 +259,8 @@ data class PearlCompanionState(
             val rawOutfit = obj.optString("outfit", "")
             // 平滑兼容 v1 存档：旧版默认 "charm_scarf" 自动迁移到服饰槽的经典小围巾
             val migratedOutfit = when {
-                rawOutfit.isNotBlank() && rawOutfit in owned -> rawOutfit
-                rawCharm == "charm_scarf" -> DEFAULT_OUTFIT_ID
+                rawOutfit in owned && PearlCompanionCatalog.findItem(rawOutfit)?.slot == PearlCosmeticSlot.OUTFIT -> rawOutfit
+                rawCharm == "charm_scarf" || obj.optInt("version", 1) < 3 -> CLASSIC_SCARF_ID
                 else -> DEFAULT_OUTFIT_ID
             }
             val migratedCharm = when {
@@ -251,6 +270,7 @@ data class PearlCompanionState(
             }
 
             return PearlCompanionState(
+                friend = PearlFriend.fromId(obj.optString("friend")),
                 level = obj.optInt("level", 1).coerceIn(1, PearlCompanionCatalog.levels.size),
                 spentStars = obj.optInt("spentStars", 0).coerceAtLeast(0),
                 ownedItems = owned,
@@ -282,47 +302,47 @@ object PearlCompanionCatalog {
     )
 
     private val skinPalettes: Map<String, PearlSkinPalette> = mapOf(
-        "skin_cream" to PearlSkinPalette(0xFFFFFFFF, 0.0f, 0xFFFFFBF2, 0xFFF5E6C8),
-        "skin_peach" to PearlSkinPalette(0xFFFFD0C2, 0.78f, 0xFFFCE2DA, 0xFFF2B6A6),
-        "skin_mint" to PearlSkinPalette(0xFFC2EED2, 0.74f, 0xFFDEF5E6, 0xFF9ED4B4),
-        "skin_honey" to PearlSkinPalette(0xFFFFDF96, 0.74f, 0xFFFFF2C8, 0xFFF2CB74),
-        "skin_lavender" to PearlSkinPalette(0xFFDFCCFA, 0.78f, 0xFFF0E6FC, 0xFFC6ACE8)
+        "skin_cream" to PearlSkinPalette(0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0.0f, 0xFFFFFBF2, 0xFFF5E6C8),
+        "skin_peach" to PearlSkinPalette(0xFFFFB9AA, 0xFFFF8C8A, 0xFFCC7991, 0.95f, 0xFFFCE2DA, 0xFFF2B6A6),
+        "skin_mint" to PearlSkinPalette(0xFFACEACE, 0xFF7AD9BE, 0xFF49CDB7, 0.95f, 0xFFDEF5E6, 0xFF9ED4B4),
+        "skin_honey" to PearlSkinPalette(0xFFFFDE8A, 0xFFFFC351, 0xFFEBA956, 0.96f, 0xFFFFF2C8, 0xFFF2CB74),
+        "skin_lavender" to PearlSkinPalette(0xFFDBBFFF, 0xFFCCA0F6, 0xFF9E85E9, 0.96f, 0xFFF0E6FC, 0xFFC6ACE8)
     )
 
     val items: List<PearlCosmeticItem> = listOf(
-        // 皮肤（独立着色纯羊毛毡身体层，五官腮红与暖白贴纸边保持清晰通透）
-        PearlCosmeticItem("skin_cream", PearlCosmeticSlot.SKIN, "经典奶白", "🤍", 0, 0xFFFFFDF7, "最初的暖白羊毛毡小珍珠"),
+        // 皮肤（独立着色可染色绒毛层，五官腮红与暖白贴纸边保持清晰通透）
+        PearlCosmeticItem("skin_cream", PearlCosmeticSlot.SKIN, "伙伴原色", "🤍", 0, 0xFFFFFDF7, "伙伴天生的毛色"),
         PearlCosmeticItem("skin_peach", PearlCosmeticSlot.SKIN, "蜜桃暖粉", "🍑", 2, 0xFFF9D4C8, "软乎乎的蜜桃绒绒色"),
         PearlCosmeticItem("skin_mint", PearlCosmeticSlot.SKIN, "薄荷晴空", "🌿", 4, 0xFFCDEBD7, "清清爽爽的春日薄荷"),
         PearlCosmeticItem("skin_honey", PearlCosmeticSlot.SKIN, "奶油金芒", "🍯", 6, 0xFFFAE29A, "暖阳照耀的小金豆"),
         PearlCosmeticItem("skin_lavender", PearlCosmeticSlot.SKIN, "芋泥星空", "🔮", 10, 0xFFE2D4F6, "温柔安静的晚安芋泥"),
 
         // 头饰（贴合圆脑袋轮廓的手作毛毡头饰）
-        PearlCosmeticItem("hat_none", PearlCosmeticSlot.HAT, "清爽光头", "✨", 0, 0xFFF7F2E8, "露出圆圆的毛毡小脑袋"),
-        PearlCosmeticItem("hat_straw", PearlCosmeticSlot.HAT, "农场小草帽", "👒", 2, 0xFFF4DC8E, "带小红丝带的遮阳草帽"),
+        PearlCosmeticItem("hat_none", PearlCosmeticSlot.HAT, "自然发型", "✨", 0, 0xFFF7F2E8, "露出伙伴的小耳朵"),
+        PearlCosmeticItem("hat_straw", PearlCosmeticSlot.HAT, "农场小草帽", "👒", 2, 0xFFF4DC8E, "带扇贝扣的遮阳草帽"),
         PearlCosmeticItem("hat_bow", PearlCosmeticSlot.HAT, "甜美红结", "🎀", 3, 0xFFF2B2A6, "俏皮的手缝珊瑚蝴蝶结"),
-        PearlCosmeticItem("hat_bunny", PearlCosmeticSlot.HAT, "兔耳发箍", "🐰", 5, 0xFFF6D6E0, "软乎乎的粉内耳兔耳朵"),
+        PearlCosmeticItem("hat_bunny", PearlCosmeticSlot.HAT, "兔耳小结", "🐰", 5, 0xFFF6D6E0, "粉色兔耳和薄荷绒扣"),
         PearlCosmeticItem("hat_crown", PearlCosmeticSlot.HAT, "闪亮小皇冠", "👑", 8, 0xFFFAD86E, "缀着宝石的手工小皇冠"),
 
         // 服饰（独立穿戴层，未来可持续扩充套装/节日服饰）
-        PearlCosmeticItem("outfit_scarf", PearlCosmeticSlot.OUTFIT, "蓝蓝小围巾", "🧣", 0, 0xFFC4E4F2, "经典温暖的针织小围巾"),
-        PearlCosmeticItem("outfit_none", PearlCosmeticSlot.OUTFIT, "轻盈小团子", "🫧", 0, 0xFFF8F1E5, "不穿衣服的软萌原样"),
-        PearlCosmeticItem("outfit_overalls", PearlCosmeticSlot.OUTFIT, "园丁背带裤", "🌿", 3, 0xFFC6E6D0, "带木头纽扣的农场背带裤"),
-        PearlCosmeticItem("outfit_apron", PearlCosmeticSlot.OUTFIT, "手作小围裙", "🧁", 4, 0xFFF8D6CA, "带爱心口袋的绘本围裙"),
+        PearlCosmeticItem("outfit_scarf", PearlCosmeticSlot.OUTFIT, "蓝蓝小围巾", "🧣", 0, 0xFFC4E4F2, "绣着小浪花的蓝围巾"),
+        PearlCosmeticItem("outfit_none", PearlCosmeticSlot.OUTFIT, "自然装", "🫧", 0, 0xFFF8F1E5, "露出柔软的绒毛"),
+        PearlCosmeticItem("outfit_overalls", PearlCosmeticSlot.OUTFIT, "园丁背带裤", "🌿", 3, 0xFFC6E6D0, "木纽扣和小雏菊刺绣"),
+        PearlCosmeticItem("outfit_apron", PearlCosmeticSlot.OUTFIT, "手作小围裙", "🧁", 4, 0xFFF8D6CA, "草莓格纹和爱心口袋"),
         PearlCosmeticItem("outfit_cape", PearlCosmeticSlot.OUTFIT, "勇者小披风", "🦸", 6, 0xFFE8A496, "别着金星星徽章的小披风"),
 
-        // 小配饰（陪伴在身边的手作小道具，可扩展至测评/阅读徽章）
-        PearlCosmeticItem("charm_none", PearlCosmeticSlot.CHARM, "轻装上阵", "✨", 0, 0xFFF7F2E8, "两手空空更容易拥抱"),
-        PearlCosmeticItem("charm_sunflower", PearlCosmeticSlot.CHARM, "向日葵胸针", "🌻", 3, 0xFFFCE492, "每天开心面向小太阳"),
-        PearlCosmeticItem("charm_book", PearlCosmeticSlot.CHARM, "迷你小绘本", "📖", 4, 0xFFC6E4F2, "随身带着的故事小书"),
-        PearlCosmeticItem("charm_bell", PearlCosmeticSlot.CHARM, "牧场小铃铛", "🔔", 5, 0xFFF8D49E, "走到哪儿都叮当响"),
-        PearlCosmeticItem("charm_star", PearlCosmeticSlot.CHARM, "星星魔法棒", "⭐", 7, 0xFFFFEC96, "轻轻一挥洒满小星星"),
+        // 毛毡饰针，沿用旧道具的存档 ID
+        PearlCosmeticItem("charm_none", PearlCosmeticSlot.CHARM, "轻装上阵", "✨", 0, 0xFFF7F2E8, "收起身上的小别针"),
+        PearlCosmeticItem("charm_sunflower", PearlCosmeticSlot.CHARM, "向日葵别针", "🌻", 3, 0xFFFCE492, "每天开心面向小太阳"),
+        PearlCosmeticItem("charm_book", PearlCosmeticSlot.CHARM, "绘本别针", "📖", 4, 0xFFC6E4F2, "随身带着的故事小书"),
+        PearlCosmeticItem("charm_bell", PearlCosmeticSlot.CHARM, "铃铛别针", "🔔", 5, 0xFFF8D49E, "走到哪儿都叮当响"),
+        PearlCosmeticItem("charm_star", PearlCosmeticSlot.CHARM, "流星别针", "⭐", 7, 0xFFFFEC96, "星星拖着海蓝色尾巴"),
 
         // 首页与成长屋舞台背景气氛
-        PearlCosmeticItem("bg_workshop", PearlCosmeticSlot.BACKDROP, "暖纸工坊", "📜", 0, 0xFFFBF6EE, "经典温柔奶油手工纸"),
-        PearlCosmeticItem("bg_meadow", PearlCosmeticSlot.BACKDROP, "春日草地", "🌼", 4, 0xFFE3F2E5, "带青草香味的明亮舞台"),
-        PearlCosmeticItem("bg_barn", PearlCosmeticSlot.BACKDROP, "蓝天谷仓", "🏡", 6, 0xFFE4F0F8, "清爽明亮的蓝色晴空"),
-        PearlCosmeticItem("bg_starry", PearlCosmeticSlot.BACKDROP, "晚安星空", "🌙", 8, 0xFFECE5F8, "温柔安静的睡前伴读色")
+        PearlCosmeticItem("bg_workshop", PearlCosmeticSlot.BACKDROP, "海边工坊", "📜", 0, 0xFFFBF6EE, "贝壳和毛线的小屋"),
+        PearlCosmeticItem("bg_meadow", PearlCosmeticSlot.BACKDROP, "灯塔草地", "🌼", 4, 0xFFE3F2E5, "带青草香味的明亮舞台"),
+        PearlCosmeticItem("bg_barn", PearlCosmeticSlot.BACKDROP, "海岛谷仓", "🏡", 6, 0xFFE4F0F8, "清爽明亮的蓝色晴空"),
+        PearlCosmeticItem("bg_starry", PearlCosmeticSlot.BACKDROP, "星月海湾", "🌙", 8, 0xFFECE5F8, "温柔安静的睡前伴读色")
     )
 
     fun levelFor(level: Int): PearlLevelSpec =

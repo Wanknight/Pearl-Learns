@@ -77,6 +77,10 @@ import com.example.myapp.tpr.ui.HomeScreen
 import com.example.myapp.tpr.ui.LearningGoalsScreen
 import com.example.myapp.tpr.ui.LearningReportScreen
 import com.example.myapp.tpr.ui.LessonCompleteScreen
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.BoxScope
+import com.example.myapp.pearl.LocalPearlCompanion
+import com.example.myapp.pearl.PearlCompanionState
 import com.example.myapp.tpr.ui.OnboardingScreen
 import com.example.myapp.tpr.ui.SettingsScreen
 import com.example.myapp.tpr.ui.StickerBookScreen
@@ -111,6 +115,8 @@ fun PearlAppShell(
     if (!childProfile.hasCompletedOnboarding) {
         OnboardingScreen(
             initialNickname = childProfile.babyNickname,
+            companion = childProfile.pearlCompanion,
+            onPickFriend = profileStore::selectPearlFriend,
             initialAgeMonths = childProfile.babyAgeMonths,
             onComplete = { nickname, ageMonths ->
                 profileStore.completeOnboarding(nickname, ageMonths)
@@ -122,7 +128,7 @@ fun PearlAppShell(
         return
     }
 
-    PictureBookBackground {
+    CompanionBackground(childProfile.pearlCompanion) {
         val navController = rememberNavController()
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = backStackEntry?.destination?.route
@@ -772,5 +778,15 @@ fun PearlAppShell(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CompanionBackground(
+    companion: PearlCompanionState,
+    content: @Composable BoxScope.() -> Unit
+) {
+    CompositionLocalProvider(LocalPearlCompanion provides companion) {
+        PictureBookBackground(content = content)
     }
 }

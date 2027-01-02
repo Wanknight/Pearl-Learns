@@ -17,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -190,15 +192,19 @@ fun PearlCompanionScreen(
                         .shadow(4.dp, RoundedCornerShape(28.dp))
                         .clip(RoundedCornerShape(28.dp))
                         .background(Ink.PaperSheetCream)
-                        .padding(16.dp),
+                        .padding(bottom = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    PearlDressedAvatar(
-                        mood = if (celebrate) PearlMood.CHEER else previewMood,
-                        companion = companion,
-                        size = 148.dp
-                    )
+                    Box(Modifier.fillMaxWidth().height(186.dp), contentAlignment = Alignment.Center) {
+                        PearlScene(companion.equippedBackdropId, Modifier.matchParentSize())
+                        PearlDressedAvatar(
+                            mood = if (celebrate) PearlMood.CHEER else previewMood,
+                            companion = companion,
+                            size = 158.dp
+                        )
+                    }
+                    PearlFriendPicker(companion.friend, profileStore::selectPearlFriend)
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -229,6 +235,7 @@ fun PearlCompanionScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -444,6 +451,35 @@ fun PearlCompanionScreen(
         }
         if (celebrate && LocalAnimationsEnabled.current) {
             ConfettiOverlay(Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+fun PearlFriendPicker(current: PearlFriend, onPick: (PearlFriend) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        PearlFriend.entries.forEach { friend ->
+            val active = friend == current
+            val shape = RoundedCornerShape(18.dp)
+            Column(
+                modifier = Modifier.weight(1f)
+                    .clip(shape)
+                    .background(if (active) Ink.MintFelt else Ink.PaperSheetWarm)
+                    .border(if (active) 2.dp else 1.dp, if (active) Ink.InkPrimary else Ink.PaperFoldBack, shape)
+                    .semantics { selected = active }
+                    .bouncyClickable(onClickLabel = "选择${friend.title}") { if (!active) onPick(friend) }
+                    .padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                PearlMascotAvatar(
+                    PearlMood.WAVE, 56.dp, animated = false, showBorder = false,
+                    companion = PearlCompanionState(friend = friend, equippedOutfitId = PearlCompanionState.OUTFIT_NONE_ID)
+                )
+                Text(friend.title, fontFamily = PearlDisplayFont, fontSize = 14.sp, color = Ink.InkPrimary)
+            }
         }
     }
 }

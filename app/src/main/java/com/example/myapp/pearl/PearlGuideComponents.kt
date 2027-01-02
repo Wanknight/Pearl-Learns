@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapp.ui.components.PearlMood
+import com.example.myapp.ui.components.PearlMascotAvatar
 import com.example.myapp.ui.theme.CraftedPalette as Ink
 import com.example.myapp.ui.theme.LocalAnimationsEnabled
 import com.example.myapp.ui.theme.PearlBodyFont
@@ -155,92 +155,41 @@ fun PearlCosmeticThumbnail(
     size: Dp = 64.dp,
     modifier: Modifier = Modifier
 ) {
-    val layers = remember { PearlAvatarResources.moodLayers(PearlMood.WAVE) }
-    val accRes = remember(item.id) { PearlAvatarResources.accessoryDrawableRes(item.id) }
-
+    val selected = LocalPearlCompanion.current
     Box(
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(
-                if (item.slot == PearlCosmeticSlot.BACKDROP) item.previewColor
-                else Ink.PaperSheetWarm
-            )
+        modifier = modifier.size(size).clip(CircleShape).background(Ink.PaperSheetWarm)
             .border(2.dp, Color.White, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         when (item.slot) {
-            PearlCosmeticSlot.SKIN -> {
-                val palette = PearlCompanionCatalog.skinPaletteFor(item.id)
-                val filter = remember(item.id) { PearlAvatarResources.skinBodyColorFilter(palette) }
-                Box(modifier = Modifier.size(size * 0.94f)) {
-                    Image(
-                        painter = painterResource(id = layers.outlineRes),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Image(
-                        painter = painterResource(id = layers.bodyRes),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        colorFilter = filter,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Image(
-                        painter = painterResource(id = layers.faceRes),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
+            PearlCosmeticSlot.SKIN, PearlCosmeticSlot.OUTFIT, PearlCosmeticSlot.HAT -> {
+                val preview = when (item.slot) {
+                    PearlCosmeticSlot.SKIN -> selected.copy(equippedSkinId = item.id)
+                    PearlCosmeticSlot.OUTFIT -> selected.copy(equippedOutfitId = item.id)
+                    else -> selected.copy(equippedHatId = item.id)
                 }
+                PearlMascotAvatar(
+                    mood = PearlMood.WAVE, size = size * 0.97f,
+                    companion = preview, showBorder = false,
+                    animated = false, showMoodFx = false
+                )
             }
-            PearlCosmeticSlot.HAT, PearlCosmeticSlot.OUTFIT, PearlCosmeticSlot.CHARM -> {
-                if (accRes != null) {
-                    // 放大裁切预览区域，让帽子/衣服/配饰在卡片里清晰饱满
-                    Box(modifier = Modifier.size(size * 0.96f)) {
-                        Image(
-                            painter = painterResource(id = layers.bodyRes),
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            alpha = 0.28f,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Image(
-                            painter = painterResource(id = accRes),
-                            contentDescription = item.name,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                } else {
-                    Text(item.emoji, fontSize = (size.value * 0.42f).sp)
-                }
-            }
-            PearlCosmeticSlot.BACKDROP -> {
-                Box(modifier = Modifier.size(size * 0.72f)) {
-                    Image(
-                        painter = painterResource(id = layers.outlineRes),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Image(
-                        painter = painterResource(id = layers.bodyRes),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Image(
-                        painter = painterResource(id = layers.faceRes),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+            PearlCosmeticSlot.BACKDROP -> PearlScene(item.id, Modifier.fillMaxSize())
+            PearlCosmeticSlot.CHARM -> {
+                val res = PearlAvatarResources.accessoryDrawableRes(item.id)
+                if (res != null) Image(painterResource(res), item.name, Modifier.size(size * 0.76f))
+                else Text(item.emoji, fontSize = (size.value * 0.42f).sp)
             }
         }
     }
+}
+
+@Composable
+fun PearlScene(id: String, modifier: Modifier = Modifier) {
+    Image(
+        painterResource(PearlAvatarResources.backdrop(id)), null,
+        modifier, contentScale = ContentScale.Crop
+    )
 }
 
 /**
@@ -252,7 +201,7 @@ fun PearlGuideCard(
     role: PearlGuideRole,
     mood: PearlMood,
     message: String,
-    companion: PearlCompanionState = PearlCompanionState(),
+    companion: PearlCompanionState = LocalPearlCompanion.current,
     title: String? = null,
     avatarSize: Dp = 74.dp,
     modifier: Modifier = Modifier,

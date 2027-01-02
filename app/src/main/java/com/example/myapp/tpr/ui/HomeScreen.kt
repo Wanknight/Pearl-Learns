@@ -76,6 +76,7 @@ import com.example.myapp.activity.ActivityAssetRepository
 import com.example.myapp.activity.PilotCourseEntry
 import com.example.myapp.pearl.PearlCompanionState
 import com.example.myapp.pearl.PearlDressedAvatar
+import com.example.myapp.pearl.PearlScene
 import com.example.myapp.profile.ChildProfile
 import com.example.myapp.profile.ChildProfileStore
 import com.example.myapp.tpr.viewmodel.HomeViewModel
@@ -477,15 +478,11 @@ private fun CraftStageCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 小珍珠站在柔软薄荷草垫上
-                Box(contentAlignment = Alignment.BottomCenter) {
-                    Box(
-                        modifier = Modifier
-                            .width(mascotSize * 1.1f)
-                            .height(26.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(CraftedPalette.MintFelt.copy(alpha = 0.72f))
-                    )
+                Box(
+                    Modifier.fillMaxWidth().height(mascotSize + 28.dp).clip(RoundedCornerShape(20.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    PearlScene(companion.equippedBackdropId, Modifier.matchParentSize())
                     PearlDressedAvatar(
                         mood = when {
                             isCompletedToday -> PearlMood.CHEER
