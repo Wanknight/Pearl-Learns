@@ -41,6 +41,9 @@ internal fun PaperSprite(id: String, modifier: Modifier, label: String? = null) 
         "horse" in id -> "🐴"
         "sheep" in id -> "🐑"
         "rooster" in id -> "🐓"
+        "dog" in id -> "🐶"
+        "cat" in id -> "🐱"
+        "frog" in id -> "🐸"
         "barn" in id -> "🏠"
         "bowl" in id -> "🥣"
         else -> "🌿"
@@ -86,32 +89,39 @@ internal fun FarmStage(
                         PaperSprite("prop_pond", Modifier.fillMaxWidth().offset(y = size * .16f))
                         if (animate) PondRippleOverlay(taps + 1, Modifier.fillMaxSize())
                     }
+                    val isBarn = step.propType == FarmPropType.BARN
                     Animal(step.targetAnimal, walk || pond || taps > 0,
                         Modifier.size(size * if (walk) .80f else .62f)
                             .offset(y = size * when {
+                                opening && isBarn -> -.18f
                                 opening -> -.03f
                                 walk -> 0f
-                                else -> -.14f
+                                pond -> -.12f
+                                isBarn -> -.16f
+                                else -> -.06f
                             }).graphicsLayer {
                                 rotationZ = motion.value * when {
                                     walk && step.targetAnimal == "rooster" -> 9f
                                     walk -> 12f
                                     else -> 4f
                                 }
-                                if (walk && step.targetAnimal in listOf("duck", "cow")) {
+                                if (walk && step.targetAnimal in listOf("duck", "cow", "dog", "cat")) {
                                     translationX = motion.value * size.toPx() * if (step.targetAnimal == "duck") .12f else .08f
                                 }
-                                if (walk && step.targetAnimal in listOf("pig", "horse", "sheep", "rooster")) {
-                                    val bounce = if (step.targetAnimal == "horse" || step.targetAnimal == "sheep") 18.dp else 12.dp
+                                if (walk && step.targetAnimal in listOf("pig", "horse", "sheep", "rooster", "frog")) {
+                                    val bounce = when (step.targetAnimal) {
+                                        "frog" -> 22.dp
+                                        "horse", "sheep" -> 18.dp
+                                        else -> 12.dp
+                                    }
                                     translationY = -kotlin.math.abs(motion.value) * bounce.toPx()
                                 }
                             })
                     if (!walk && !pond) {
-                        val isBarn = step.propType == FarmPropType.BARN
                         PaperSprite(
                             step.propType.spriteName,
-                            Modifier.fillMaxWidth(if (isBarn) 0.92f else 1f)
-                                .offset(y = size * if (opening) (if (isBarn) .04f else .07f) else (if (isBarn) .20f else .25f))
+                            Modifier.fillMaxWidth(if (isBarn) 0.84f else 1f)
+                                .offset(y = size * if (opening) (if (isBarn) .14f else .07f) else (if (isBarn) .24f else .25f))
                                 .graphicsLayer { rotationZ = motion.value * if (isBarn) 2f else 4f }
                         )
                         if (animate) LeafPuffOverlay(taps, Modifier.fillMaxSize())
@@ -126,12 +136,12 @@ internal fun FarmStage(
                 }
                 val teacher = step.mode == FarmStageMode.TEACHER_BOARD
                 if (teacher && step.boardAnimals.size > 2) {
-                    val columns = if (maxWidth > maxHeight) 3 else 2
+                    val columns = 3
                     val rows = step.boardAnimals.chunked(columns)
                     val cardSize = minOf(
                         (maxWidth - 28.dp) / columns,
                         (maxHeight - 28.dp) / rows.size,
-                        156.dp
+                        148.dp
                     )
                     Column(
                         Modifier.fillMaxSize(),
@@ -232,13 +242,20 @@ internal fun FarmStage(
                             } else {
                                 PaperSprite(
                                     step.propType.spriteName,
-                                    Modifier.size(tile * if (isBarn) .90f else 1f)
-                                        .offset(y = if (hidden) 0.dp else tile * if (isBarn) .26f else .30f)
+                                    Modifier.size(tile * if (isBarn) .82f else 1f)
+                                        .offset(y = if (hidden) 0.dp else tile * if (isBarn) .28f else .30f)
                                 )
                             }
                             if (animate) LeafPuffOverlay(taps + if (happy) 1 else 0, Modifier.fillMaxSize())
                         }
                     }
+                }
+                if (step.isChoice && state.canInteract && state.revealState == "HIDDEN") {
+                    FarmLabel(
+                        "👆 点一点藏着的朋友！",
+                        Ink.PaperSheetCream.copy(alpha = 0.92f),
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)
+                    )
                 }
             }
             FarmStageMode.BOWL_SHARE -> BowlTable(state, onBowl)
@@ -283,6 +300,12 @@ private fun BowlTable(state: FarmSessionState, onBowl: (Int, String?) -> Unit) {
                         }
                     }
                 }
+            }
+            if (enabled) {
+                FarmLabel(
+                    "👇 先点下面的碗，再点朋友（也可直接拖过去）",
+                    Ink.PaperSheetCream.copy(alpha = 0.92f)
+                )
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 repeat(3) { index ->

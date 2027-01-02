@@ -37,6 +37,7 @@ const val ROUTE_LEARNING_GOALS = "learning_goals"
 const val ROUTE_LEARNING_REPORT = "learning_report"
 const val ROUTE_PARENT_ADVISOR = "parent_advisor"
 const val ROUTE_STICKER_BOOK = "sticker_book"
+const val ROUTE_PEARL_COMPANION = "pearl_companion"
 
 const val ARG_MEDIA_RESOURCE = "media_resource"
 const val ARG_WEEK_PLAN = "week_plan"

@@ -75,7 +75,7 @@ class DailyCourseReminderReceiver : BroadcastReceiver() {
                 context.getString(R.string.daily_course_notification_title, nickname)
             }
             val content = if (isTest) {
-                "系统通知已畅通！每天 ${DailyCourseReminderScheduler.getFormattedTime(context)} 会准时提醒今日 5 分钟亲子打卡。"
+                "系统通知已畅通！每天 ${DailyCourseReminderScheduler.getFormattedTime(context)} 会提醒您和宝宝一起玩。"
             } else {
                 context.getString(R.string.daily_course_notification_content)
             }

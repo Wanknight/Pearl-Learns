@@ -2,6 +2,7 @@ package com.example.myapp.tpr.config
 
 import android.content.Context
 import android.util.Log
+import com.example.myapp.content.MediaAssetResolver
 import com.example.myapp.tpr.mapping.TprClipMapping
 import org.json.JSONArray
 import org.json.JSONObject
@@ -9,11 +10,12 @@ import org.json.JSONObject
 class TprManifestLoader(
     private val context: Context
 ) {
+    private val resolver = MediaAssetResolver.getInstance(context)
+
     fun loadCurriculumIndex(): List<TprCurriculumIndexEntry> {
         return try {
-            val raw = context.assets.open("tpr_clips/manifests/curriculum_index.json")
-                .bufferedReader(Charsets.UTF_8)
-                .use { it.readText() }
+            val raw = resolver.readTextOrNull("tpr_clips/manifests/curriculum_index.json")
+                ?: return emptyList()
             parseCurriculumIndex(raw)
         } catch (e: Exception) {
             Log.w("TprManifestLoader", "curriculum_index.json not found or invalid: ${e.message}")
@@ -30,7 +32,7 @@ class TprManifestLoader(
         val candidatePath = indexEntry?.manifestPath ?: defaultPath
 
         return try {
-            val raw = context.assets.open(candidatePath).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val raw = resolver.readTextOrNull(candidatePath) ?: return null
             parseSongUnitSpec(raw, fallbackStageId = stageId, fallbackWeekNo = weekNo)
         } catch (e: Exception) {
             Log.w("TprManifestLoader", "Unit spec not found: $candidatePath (${e.message})")
@@ -42,7 +44,7 @@ class TprManifestLoader(
         val entries = loadCurriculumIndex().filter { it.stageId.equals(stageId, ignoreCase = true) }
         return entries.mapNotNull { entry ->
             try {
-                val raw = context.assets.open(entry.manifestPath).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val raw = resolver.readTextOrNull(entry.manifestPath) ?: return@mapNotNull null
                 parseSongUnitSpec(raw, fallbackStageId = entry.stageId, fallbackWeekNo = entry.weekNo)
             } catch (e: Exception) {
                 Log.w("TprManifestLoader", "Failed to load unit ${entry.manifestPath}: ${e.message}")
@@ -64,7 +66,8 @@ class TprManifestLoader(
         val stageFolder = TprClipMapping.stageNameForStageId(stageId)
         val fileName = "tpr_clips/manifests/$stageFolder/${stageId.uppercase()}-W${weekNo.toString().padStart(2, '0')}.json"
         return try {
-            val raw = context.assets.open(fileName).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val raw = resolver.readTextOrNull(fileName)
+                ?: throw IllegalStateException("Manifest not found: $fileName")
             parseWeekManifest(raw, fallbackStageId = stageId, fallbackWeekNo = weekNo)
         } catch (e: Exception) {
             Log.w("TprManifestLoader", "Manifest file not found: $fileName, creating fallback manifest")

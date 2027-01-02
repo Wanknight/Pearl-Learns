@@ -33,9 +33,8 @@ object LyricsParser {
 
     private fun loadLyricsFromAsset(context: Context, assetPath: String) {
         try {
-            val inputStream = context.assets.open(assetPath)
-            val reader = BufferedReader(InputStreamReader(inputStream, "UTF-8"))
-            val content = reader.use { it.readText() }
+            val content = com.example.myapp.content.MediaAssetResolver.getInstance(context)
+                .readTextOrNull(assetPath) ?: return
             parseMarkdownLyrics(content)
         } catch (e: Exception) {
             e.printStackTrace()

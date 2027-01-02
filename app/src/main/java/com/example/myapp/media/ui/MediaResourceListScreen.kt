@@ -148,7 +148,7 @@ fun MediaResourceListScreen(
         )
 
         if (filteredResources.isEmpty()) {
-            EmptyBookshelfState()
+            EmptyBookshelfState(isSlimAndEmpty = resources.isEmpty())
         } else {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -240,11 +240,8 @@ private fun StageFilterBar(
     onStageSelected: (String) -> Unit
 ) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(end = 12.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
         stages.forEach { stage ->
             val isSelected = stage == selectedStage
@@ -253,10 +250,19 @@ private fun StageFilterBar(
             } else {
                 PictureBookUiConstants.CARD_SURFACE
             }
+            val label = when (stage) {
+                "全部阶段" -> "全部"
+                "萌芽期" -> "萌芽"
+                "联动期" -> "联动"
+                "爆发期" -> "爆发"
+                "表达期" -> "表达"
+                else -> stage
+            }
 
             Box(
                 modifier = Modifier
-                    .height(44.dp)
+                    .weight(1f)
+                    .height(42.dp)
                     .bouncyClickable { onStageSelected(stage) }
                     .clip(RoundedCornerShape(12.dp))
                     .background(backgroundColor)
@@ -266,12 +272,13 @@ private fun StageFilterBar(
                         else PictureBookUiConstants.STROKE_COLOR.copy(alpha = 0.22f),
                         shape = RoundedCornerShape(12.dp)
                     )
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = stage,
-                    fontSize = 15.sp,
+                    text = label,
+                    fontSize = 14.sp,
+                    maxLines = 1,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = PictureBookUiConstants.TEXT_COLOR,
                     fontFamily = PearlDisplayFont
@@ -472,7 +479,7 @@ private fun BookshelfItem(
 }
 
 @Composable
-private fun EmptyBookshelfState() {
+private fun EmptyBookshelfState(isSlimAndEmpty: Boolean = false) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -488,7 +495,7 @@ private fun EmptyBookshelfState() {
         )
         Spacer(modifier = Modifier.height(14.dp))
         Text(
-            text = "当前书架分类还没有曲目",
+            text = if (isSlimAndEmpty) "当前为轻量版，尚未下载儿歌/视频" else "当前书架分类还没有曲目",
             fontSize = 20.sp,
             color = PictureBookUiConstants.TEXT_COLOR,
             fontFamily = PearlDisplayFont,
@@ -496,7 +503,8 @@ private fun EmptyBookshelfState() {
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "试试切换其他阶段或点击心形收藏喜欢的儿歌",
+            text = if (isSlimAndEmpty) "可前往「设置 › 音视频资源包」按需下载，\n或先带宝宝畅玩内置的快乐农场互动课！"
+            else "试试切换其他阶段或点击心形收藏喜欢的儿歌",
             fontSize = 15.sp,
             color = PictureBookUiConstants.TEXT_COLOR_SECONDARY,
             fontFamily = PearlBodyFont,

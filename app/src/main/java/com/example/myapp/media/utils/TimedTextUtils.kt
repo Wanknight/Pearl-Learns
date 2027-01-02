@@ -27,7 +27,8 @@ object TimedTextUtils {
             when {
                 normalized.startsWith("asset:///", ignoreCase = true) -> {
                     val assetPath = normalized.removePrefix("asset:///").trimStart('/')
-                    context.assets.open(assetPath).use { it.readBytes().toString(Charsets.UTF_8) }
+                    com.example.myapp.content.MediaAssetResolver.getInstance(context)
+                        .readTextOrNull(assetPath)
                 }
                 normalized.startsWith("file://", ignoreCase = true) ||
                     normalized.startsWith("content://", ignoreCase = true) ||

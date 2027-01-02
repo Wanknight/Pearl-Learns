@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.TextUnit
 import com.example.myapp.profile.ChildProfile
 
 internal enum class FarmPage(val title: String) {
-    COURSES("选玩法"), FRIENDS("动物图鉴"), HISTORY("陪玩记录")
+    COURSES("选玩法"), MAP("地图"), FRIENDS("图鉴"), HISTORY("记录")
 }
 
 @Composable
@@ -99,10 +99,22 @@ internal fun FarmBook(
                     when (page) {
                         FarmPage.COURSES -> {
                             var selectedWeek by rememberSaveable { mutableStateOf(0) } // 0 = 全部 4 周
+                            var showAllGuides by rememberSaveable { mutableStateOf(false) }
                             val done = FarmCourseId.entries.count { course -> course.badgeId in profile.unlockedStickers }
-                            FarmText("快乐农场 · 1 个月计划（$done / ${FarmCourseId.entries.size} 枚贴纸）", true)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                listOf(0 to "全部", 1 to "W1", 2 to "W2", 3 to "W3", 4 to "W4").forEach { (weekNum, label) ->
+                            FarmText("快乐农场 · $done / ${FarmCourseId.entries.size} 枚贴纸", true)
+                            FarmText("挑喜欢的玩，随时可以停")
+                            FarmButton(
+                                if (showAllGuides) "收起 7 类游戏玩法指引 ▲" else "📖 第一次玩？点看 7 类游戏玩法指引 ▼",
+                                Modifier.fillMaxWidth(),
+                                Ink.SkyPaper
+                            ) { showAllGuides = !showAllGuides }
+                            if (showAllGuides) {
+                                FarmGameType.entries.forEach { guide ->
+                                    FarmGameGuideCard(guide = guide, scrollable = false, onDismiss = null)
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf(0 to "全部", 1 to "初遇", 2 to "草地", 3 to "谷仓", 4 to "院塘", 5 to "派对").forEach { (weekNum, label) ->
                                     FarmButton(
                                         label,
                                         Modifier.weight(1f),
@@ -124,7 +136,7 @@ internal fun FarmBook(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(
-                                            week.title,
+                                            week.title.substringAfter(" · "),
                                             fontFamily = PearlDisplayFont,
                                             fontSize = 15.sp,
                                             color = Ink.InkPrimary
@@ -147,7 +159,8 @@ internal fun FarmBook(
                                             FarmWeek.W1 -> Ink.ButterTape
                                             FarmWeek.W2 -> Ink.MintFelt
                                             FarmWeek.W3 -> Ink.SkyPaper
-                                            FarmWeek.W4 -> Ink.LavenderPaper
+                                            FarmWeek.W4 -> Ink.PeachPaper
+                                            FarmWeek.W5 -> Ink.LavenderPaper
                                         }
                                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp))
                                             .background(Ink.PaperSheetWarm)
@@ -155,9 +168,15 @@ internal fun FarmBook(
                                             .padding(10.dp), verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                             FarmLabel(course.emoji, color)
-                                            Column(Modifier.weight(1f)) {
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Text(course.title, fontFamily = PearlDisplayFont, fontSize = 17.sp, color = Ink.InkPrimary)
                                                 Text(course.goal, fontFamily = PearlBodyFont, fontSize = 13.sp, color = Ink.InkSecondary)
+                                                Text(
+                                                    course.previewFlowLabel(),
+                                                    fontFamily = PearlBodyFont,
+                                                    fontSize = 11.sp,
+                                                    color = Ink.TerracottaHero
+                                                )
                                             }
                                             FarmText(if (course.badgeId in profile.unlockedStickers) "✓" else "›", true)
                                         }
@@ -166,32 +185,139 @@ internal fun FarmBook(
                             }
                             FarmButton("♫  只听完整儿歌", Modifier.fillMaxWidth(), Ink.PeachPaper, onClick = onSong)
                         }
-                        FarmPage.FRIENDS -> {
-                            var selected by rememberSaveable { mutableStateOf("duck") }
-                            val current = farmAnimals.first { it.id == selected }
-                            FarmText("听听名字，再学一个动作", true)
-                            FarmText("遇见 ${journal.discovered.size} / 6 位朋友  ·  点动物听英语")
-                            farmAnimals.chunked(2).forEach { pair ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    pair.forEach { animal ->
-                                        val chosen = current == animal
-                                        Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
-                                            .background(if (chosen) Ink.ButterTape else Ink.PaperSheetWarm)
-                                            .bouncyClickable(onClickLabel = animal.name, playSound = false) {
-                                                selected = animal.id
-                                                onAnimal(animal, false)
-                                            }.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                            PaperSprite("char_${animal.id}_" + if (chosen) "happy" else "idle", Modifier.size(64.dp), animal.name)
-                                            FarmText(animal.english, true)
-                                            FarmText(animal.name + if (animal.id in journal.discovered) "  ✓" else "")
-                                        }
+                        FarmPage.MAP -> {
+                            var detailAnimal by remember { mutableStateOf<FarmAnimal?>(null) }
+                            FarmWorldMap(
+                                profile = profile,
+                                onSelectAnimal = { animal ->
+                                    if (animal.masteryTier(profile) != FarmMasteryTier.LOCKED) {
+                                        onAnimal(animal, false)
                                     }
+                                    detailAnimal = animal
+                                },
+                                onPlayCourse = onCourse
+                            )
+                            detailAnimal?.let { animal ->
+                                FarmAnimalDetailDialog(
+                                    animal = animal,
+                                    tier = animal.masteryTier(profile),
+                                    onPlaySound = { onAnimal(animal, false) },
+                                    onPlayDemo = { onAnimal(animal, true) },
+                                    onStartCourse = {
+                                        detailAnimal = null
+                                        onCourse(animal.soloCourse)
+                                    },
+                                    onDismiss = { detailAnimal = null }
+                                )
+                            }
+                        }
+                        FarmPage.FRIENDS -> {
+                            var selectedHabitat by rememberSaveable { mutableStateOf("all") }
+                            var detailAnimal by remember { mutableStateOf<FarmAnimal?>(null) }
+                            val metCount = farmAnimals.count { it.masteryTier(profile) != FarmMasteryTier.LOCKED }
+                            val friendCount = farmAnimals.count { it.masteryTier(profile) == FarmMasteryTier.FRIEND }
+                            FarmText("农场动物图鉴", true)
+                            FarmText("已遇见 $metCount / ${farmAnimals.size} 位  ·  好朋友 $friendCount / ${farmAnimals.size}")
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf(
+                                    "all" to "全部",
+                                    FarmHabitat.POND.id to "池塘",
+                                    FarmHabitat.MEADOW.id to "草地",
+                                    FarmHabitat.BARN.id to "谷仓",
+                                    FarmHabitat.YARD.id to "院子"
+                                ).forEach { (id, label) ->
+                                    FarmButton(
+                                        label,
+                                        Modifier.weight(1f),
+                                        if (selectedHabitat == id) Ink.ButterTape else Ink.PaperSheetWarm
+                                    ) { selectedHabitat = id }
                                 }
                             }
-                            FarmButton("学${current.name} · ${current.action}", Modifier.fillMaxWidth(), Ink.MintFelt) {
-                                onAnimal(current, true)
+                            val shown = farmAnimals.filter { selectedHabitat == "all" || it.habitat.id == selectedHabitat }
+                            shown.chunked(3).forEach { rowItems ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    rowItems.forEach { animal ->
+                                        val tier = animal.masteryTier(profile)
+                                        val cardBg = when (tier) {
+                                            FarmMasteryTier.FRIEND -> Ink.ButterTape
+                                            FarmMasteryTier.MET -> Ink.PaperSheetWarm
+                                            FarmMasteryTier.LOCKED -> Ink.PaperFoldBack.copy(alpha = 0.55f)
+                                        }
+                                        Column(
+                                            Modifier.weight(1f)
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .background(cardBg)
+                                                .then(
+                                                    if (tier == FarmMasteryTier.FRIEND)
+                                                        Modifier.border(2.dp, Ink.TerracottaHero, RoundedCornerShape(18.dp))
+                                                    else Modifier
+                                                )
+                                                .bouncyClickable(
+                                                    onClickLabel = if (tier == FarmMasteryTier.LOCKED) "待解锁朋友" else animal.name,
+                                                    playSound = false
+                                                ) {
+                                                    if (tier != FarmMasteryTier.LOCKED) {
+                                                        onAnimal(animal, false)
+                                                    }
+                                                    detailAnimal = animal
+                                                }
+                                                .padding(8.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            if (tier == FarmMasteryTier.LOCKED) {
+                                                Box(
+                                                    Modifier
+                                                        .size(58.dp)
+                                                        .clip(RoundedCornerShape(50))
+                                                        .background(Ink.PaperSheetWarm.copy(alpha = 0.72f))
+                                                        .border(1.5.dp, Ink.InkSecondary.copy(alpha = 0.25f), RoundedCornerShape(50)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text("?", fontFamily = PearlDisplayFont, fontSize = 24.sp, color = Ink.InkSecondary)
+                                                }
+                                            } else {
+                                                PaperSprite(
+                                                    "char_${animal.id}_" + if (tier == FarmMasteryTier.FRIEND) "happy" else "idle",
+                                                    Modifier.size(58.dp),
+                                                    animal.name
+                                                )
+                                            }
+                                            Text(
+                                                if (tier == FarmMasteryTier.LOCKED) "???" else animal.english,
+                                                fontFamily = PearlDisplayFont,
+                                                fontSize = 13.sp,
+                                                color = if (tier == FarmMasteryTier.LOCKED) Ink.InkSecondary else Ink.InkPrimary
+                                            )
+                                            Text(
+                                                when (tier) {
+                                                    FarmMasteryTier.FRIEND -> "${animal.name} ⭐"
+                                                    FarmMasteryTier.MET -> "${animal.name} ✓"
+                                                    FarmMasteryTier.LOCKED -> "待解锁"
+                                                },
+                                                fontFamily = PearlBodyFont,
+                                                fontSize = 11.sp,
+                                                color = Ink.InkSecondary
+                                            )
+                                        }
+                                    }
+                                    repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                                }
                             }
                             FarmButton("♫  听完整儿歌", Modifier.fillMaxWidth(), Ink.SkyPaper, onClick = onSong)
+                            detailAnimal?.let { animal ->
+                                FarmAnimalDetailDialog(
+                                    animal = animal,
+                                    tier = animal.masteryTier(profile),
+                                    onPlaySound = { onAnimal(animal, false) },
+                                    onPlayDemo = { onAnimal(animal, true) },
+                                    onStartCourse = {
+                                        detailAnimal = null
+                                        onCourse(animal.soloCourse)
+                                    },
+                                    onDismiss = { detailAnimal = null }
+                                )
+                            }
                         }
                         FarmPage.HISTORY -> {
                             FarmText("家人交接", true)
@@ -254,7 +380,7 @@ internal fun ObservationCard(visit: FarmVisit, onObserve: Observe) {
             else -> null
         }
         FarmText(listOfNotNull(if (visit.trials.size > 1) "第 ${i+1} 次" else null, trial.goalTitle,
-            if (trial.sameSessionDemoShown) "本轮有示范" else null, detail).joinToString(" · "))
+                if (trial.sameSessionDemoShown) "本轮已示范或复听" else null, detail).joinToString(" · "))
         FarmText(trial.question, true)
         listOf(FarmOutcome.INDEPENDENT, FarmOutcome.PROMPTED, FarmOutcome.TRY_AGAIN, FarmOutcome.NOT_OBSERVED)
             .chunked(2).forEach { choices ->

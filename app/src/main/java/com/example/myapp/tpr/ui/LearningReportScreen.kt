@@ -19,6 +19,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapp.pearl.PearlCompanionState
+import com.example.myapp.pearl.PearlGuideCard
+import com.example.myapp.pearl.PearlGuideRole
+import com.example.myapp.ui.components.PearlMood
 import com.example.myapp.ui.components.PictureBookButton
 import com.example.myapp.ui.components.PictureBookUiConstants
 import com.example.myapp.utils.UserPreferences
@@ -40,6 +44,7 @@ data class WeeklyReport(
 fun LearningReportScreen(
     userPreferences: UserPreferences,
     weeklyReport: WeeklyReport,
+    pearlCompanion: PearlCompanionState = PearlCompanionState(),
     onBack: () -> Unit,
     onShare: () -> Unit = {}
 ) {
@@ -106,7 +111,10 @@ fun LearningReportScreen(
             }
             
             item {
-                EncouragementMessage(report = weeklyReport)
+                EncouragementMessage(
+                    report = weeklyReport,
+                    pearlCompanion = pearlCompanion
+                )
             }
             
             item {
@@ -359,28 +367,38 @@ private fun AchievementBadge(
 }
 
 @Composable
-private fun EncouragementMessage(report: WeeklyReport) {
-    val message = when {
-        report.studyDays >= 6 -> "太厉害了！你是学习小达人！🌟"
-        report.studyDays >= 4 -> "很棒！继续保持这个势头！💪"
-        report.studyDays >= 2 -> "不错的开始，继续加油！📚"
-        else -> "新的一周，让我们一起努力！🎯"
-    }
-    
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(PictureBookUiConstants.CARD_CORNER_RADIUS))
-            .background(PictureBookUiConstants.PRIMARY_COLOR.copy(alpha = 0.1f))
-            .padding(16.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = message,
-            fontSize = PictureBookUiConstants.TEXT_BODY_SIZE,
-            color = PictureBookUiConstants.TEXT_COLOR,
-            fontFamily = PearlDisplayFont,
-            textAlign = TextAlign.Center
+private fun EncouragementMessage(
+    report: WeeklyReport,
+    pearlCompanion: PearlCompanionState
+) {
+    val (mood, title, message) = when {
+        report.studyDays >= 6 -> Triple(
+            PearlMood.CHEER,
+            "太厉害啦！本周学习小达人",
+            "已经坚持 ${report.studyDays} 天啦，小珍珠给你大大的拥抱和掌声！"
+        )
+        report.studyDays >= 4 -> Triple(
+            PearlMood.DANCE,
+            "好棒的节奏，继续保持哦",
+            "本周累计学习 ${report.totalMinutes} 分钟，轻松玩着就积累了很多表达~"
+        )
+        report.studyDays >= 2 -> Triple(
+            PearlMood.GUIDE,
+            "很温暖的开始！",
+            "不用着急打卡，每天陪宝宝听一首、拍拍手，就已经很棒啦。"
+        )
+        else -> Triple(
+            PearlMood.WAVE,
+            "新的一周，我们一起玩吧！",
+            "随时点开「一起玩」，小珍珠会陪着宝宝从打招呼开始。"
         )
     }
+
+    PearlGuideCard(
+        role = PearlGuideRole.PROGRESS,
+        mood = mood,
+        companion = pearlCompanion,
+        title = title,
+        message = message
+    )
 }

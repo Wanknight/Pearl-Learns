@@ -10,6 +10,9 @@ kapt {
     useBuildCache = false
 }
 
+def slimMediaEnabled = project.hasProperty("slimMedia") && project.property("slimMedia").toString().toBoolean()
+def slimAssetsDir = layout.buildDirectory.dir("generated/slimAssets")
+
 android {
     namespace 'com.example.myapp'
     compileSdk 34
@@ -22,8 +25,10 @@ android {
         // - ZZ (00-99)：功能优化与 Bug 修复递增
         // - Y：新增功能模块递增（ZZ 归零为 00）
         // - X：大版本架构/阶段迭代递增（Y.ZZ 归零为 0.00）
-        versionCode 10
-        versionName "1.6.00"
+        versionCode 11
+        versionName "1.7.00"
+
+        buildConfigField "boolean", "SLIM_MEDIA_BUILD", "${slimMediaEnabled}"
 
         def localPropsFile = rootProject.file("local.properties")
         def localProps = new Properties()
@@ -82,6 +87,30 @@ android {
     }
     composeOptions {
         kotlinCompilerExtensionVersion '1.5.3'
+    }
+    if (slimMediaEnabled) {
+        sourceSets {
+            main {
+                assets.setSrcDirs([slimAssetsDir.get().asFile])
+            }
+        }
+    }
+}
+
+if (slimMediaEnabled) {
+    def prepareSlimAssets = tasks.register("prepareSlimAssets", Sync) {
+        from("src/main/assets") {
+            exclude "audio/**/*.mp3", "audio/**/*.wav", "audio/**/*.aac", "audio/**/*.m4a"
+            exclude "video/**/*.mp4", "video/**/*.avi", "video/**/*.mkv", "video/**/*.mov"
+        }
+        into(slimAssetsDir)
+    }
+    tasks.matching {
+        (it.name.startsWith("merge") && it.name.endsWith("Assets")) ||
+            it.name.contains("Lint") ||
+            it.name.startsWith("lint")
+    }.configureEach {
+        dependsOn(prepareSlimAssets)
     }
 }
 

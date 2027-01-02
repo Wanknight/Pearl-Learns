@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.example.myapp.farm.FarmJournal
 import com.example.myapp.farm.FarmVisit
-import com.example.myapp.farm.FarmCourseId
+import com.example.myapp.pearl.PearlCompanionState
 
 class UserPreferences internal constructor(private val prefs: SharedPreferences) {
     constructor(context: Context) : this(
@@ -81,6 +81,14 @@ class UserPreferences internal constructor(private val prefs: SharedPreferences)
     var otaManifestUrl: String
         get() = prefs.getString(KEY_OTA_MANIFEST_URL, "") ?: ""
         set(value) = prefs.edit().putString(KEY_OTA_MANIFEST_URL, value.trim()).apply()
+
+    var mediaManifestUrl: String
+        get() = prefs.getString(KEY_MEDIA_MANIFEST_URL, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_MEDIA_MANIFEST_URL, value.trim()).apply()
+
+    var otaMirrorPrefix: String
+        get() = prefs.getString(KEY_OTA_MIRROR_PREFIX, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_OTA_MIRROR_PREFIX, value.trim()).apply()
 
     /** 可选：开发者本机填入的 Fine-grained GitHub Token（仅限本机存储，用于应用内直推 Issue API） */
     var githubFeedbackToken: String
@@ -176,14 +184,9 @@ class UserPreferences internal constructor(private val prefs: SharedPreferences)
             val journal = farmJournal
             if (journal.visits.any { it.id == farmVisit.id }) return true
             val visit = farmVisit.copy(stars = if (awarded && farmVisit.completed) starsAwarded else 0)
-            val met = when (visit.course) {
-                FarmCourseId.DUCK_HIDE_SEEK -> setOf("duck")
-                FarmCourseId.PIG_HIDE_SEEK -> setOf("pig")
-                else -> emptySet()
-            }
             val changed = journal.copy(
                 visits = (listOf(visit) + journal.visits).take(100),
-                discovered = if (visit.completed) journal.discovered + met else journal.discovered
+                discovered = journal.discovered + visit.metAnimals
             )
             editor.putString(KEY_FARM_JOURNAL, changed.encode())
             if (!visit.completed) return commitWithRollback(editor)
@@ -209,6 +212,15 @@ class UserPreferences internal constructor(private val prefs: SharedPreferences)
 
     val farmJournal: FarmJournal
         get() = FarmJournal.decode(prefs.getString(KEY_FARM_JOURNAL, null))
+
+    val pearlCompanion: PearlCompanionState
+        get() = PearlCompanionState.decode(prefs.getString(KEY_PEARL_COMPANION, null))
+
+    @Synchronized
+    fun editPearlCompanion(edit: (PearlCompanionState) -> PearlCompanionState?): Boolean {
+        val next = edit(pearlCompanion) ?: return false
+        return prefs.edit().putString(KEY_PEARL_COMPANION, next.encode()).commit()
+    }
 
     @Synchronized
     fun editFarmJournal(edit: (FarmJournal) -> FarmJournal): Boolean {
@@ -257,6 +269,7 @@ class UserPreferences internal constructor(private val prefs: SharedPreferences)
         private const val PREFS_NAME = "user_preferences"
         private const val KEY_APPLIED_PILOT_REWARD_KEYS = "applied_pilot_reward_keys"
         private const val KEY_FARM_JOURNAL = "farm_journal_v1"
+        private const val KEY_PEARL_COMPANION = "pearl_companion_v1"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         private const val KEY_FONT_SIZE_SCALE = "font_size_scale"
         private const val KEY_DARK_MODE = "dark_mode"
@@ -278,6 +291,8 @@ class UserPreferences internal constructor(private val prefs: SharedPreferences)
         private const val KEY_UNLOCKED_STICKERS = "unlocked_stickers"
         private const val KEY_PREFER_SHORT_ACTIVITY = "prefer_short_activity_lesson"
         private const val KEY_OTA_MANIFEST_URL = "ota_manifest_url"
+        private const val KEY_MEDIA_MANIFEST_URL = "media_manifest_url"
+        private const val KEY_OTA_MIRROR_PREFIX = "ota_mirror_prefix"
         private const val KEY_GITHUB_FEEDBACK_TOKEN = "github_feedback_token"
         
         @Volatile

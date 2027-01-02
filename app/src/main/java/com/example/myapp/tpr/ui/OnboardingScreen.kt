@@ -58,12 +58,12 @@ data class OnboardingPage(
 val onboardingPages = listOf(
     OnboardingPage(
         title = "欢迎来到珍果粒！",
-        description = "零英语门槛 · 每天只要 4 分钟\n家里老人和爸妈都能轻松陪宝宝玩起来",
+        description = "点一下，跟着中文提示陪宝宝玩\n玩一小段就能停，想继续再接着玩",
         mood = PearlMood.WAVE
     ),
     OnboardingPage(
-        title = "TPR 全身律动教学法",
-        description = "不背单词、不强迫开口\n听欢快童谣做拍手转圈动作，自然建立英语语感",
+        title = "听英语，用动作回答",
+        description = "大人先做一遍，下次听到口令先等一等\n宝宝指一指、动一动就好，不用跟读",
         mood = PearlMood.DANCE
     ),
     OnboardingPage(

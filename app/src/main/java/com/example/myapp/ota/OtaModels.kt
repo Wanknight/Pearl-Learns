@@ -14,8 +14,16 @@ data class OtaReleaseManifest(
     val sha256: String,
     val fileSizeBytes: Long = 0L,
     val changelog: String = "",
-    val minSdk: Int = 24
+    val minSdk: Int = 24,
+    val apkMode: String = "full",
+    val mediaManifestUrl: String = "",
+    val fullApkUrl: String = "",
+    val fullApkSha256: String = "",
+    val fullApkSizeBytes: Long = 0L
 ) {
+    val isSlimApk: Boolean
+        get() = apkMode.equals("slim", ignoreCase = true)
+
     fun isNewerThan(currentVersionCode: Int, currentSdkInt: Int): Boolean {
         return versionCode > currentVersionCode && currentSdkInt >= minSdk
     }
@@ -60,7 +68,12 @@ object OtaManifestParser {
                 sha256 = sha256,
                 fileSizeBytes = root.optLong("fileSizeBytes", 0L).coerceAtLeast(0L),
                 changelog = root.optString("changelog", "").trim(),
-                minSdk = root.optInt("minSdk", 24)
+                minSdk = root.optInt("minSdk", 24),
+                apkMode = root.optString("apkMode", "full").trim().lowercase(),
+                mediaManifestUrl = root.optString("mediaManifestUrl", "").trim(),
+                fullApkUrl = root.optString("fullApkUrl", "").trim(),
+                fullApkSha256 = root.optString("fullApkSha256", "").trim().lowercase(),
+                fullApkSizeBytes = root.optLong("fullApkSizeBytes", 0L).coerceAtLeast(0L)
             )
         }
 

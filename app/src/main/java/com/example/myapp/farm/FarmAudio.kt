@@ -8,9 +8,11 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.myapp.activity.VoiceManifest
+import com.example.myapp.content.MediaAssetResolver
 
 /** One audio focus owner. A card may never replace an unfinished prompt. */
 internal class FarmAudio(context: Context) {
+    private val resolver = MediaAssetResolver.getInstance(context)
     private val player = ExoPlayer.Builder(context.applicationContext).setHandleAudioBecomingNoisy(true)
         .build().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
@@ -63,7 +65,7 @@ internal class FarmAudio(context: Context) {
         val items = ids.map { id ->
             val path = manifest?.find(id)?.assetPath
             if (path.isNullOrBlank()) return done(false)
-            MediaItem.fromUri("asset:///$path")
+            MediaItem.fromUri(resolver.resolvePlayableUri("asset:///$path"))
         }
         play(items, prompt, done)
     }
@@ -79,15 +81,16 @@ internal class FarmAudio(context: Context) {
         if (!prompt && protectedPrompt) return
         val wordPath = manifest?.find(wordVoiceId)?.assetPath
         val items = buildList {
-            if (!sfxAssetPath.isNullOrBlank()) add(MediaItem.fromUri("asset:///$sfxAssetPath"))
-            if (!wordPath.isNullOrBlank()) add(MediaItem.fromUri("asset:///$wordPath"))
+            if (!sfxAssetPath.isNullOrBlank()) add(MediaItem.fromUri(resolver.resolvePlayableUri("asset:///$sfxAssetPath")))
+            if (!wordPath.isNullOrBlank()) add(MediaItem.fromUri(resolver.resolvePlayableUri("asset:///$wordPath")))
         }
         if (items.isEmpty()) return done(false)
         play(items, prompt, done)
     }
 
     fun song(done: (Boolean) -> Unit) {
-        val item = MediaItem.Builder().setUri("asset:///audio/爆发期/016.Old MacDonald Had A Farm.mp3")
+        val songUri = resolver.resolvePlayableUri("asset:///audio/爆发期/016.Old MacDonald Had A Farm.mp3")
+        val item = MediaItem.Builder().setUri(songUri)
             .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setEndPositionMs(206000L).build())
             .build()
         play(listOf(item), false, done)

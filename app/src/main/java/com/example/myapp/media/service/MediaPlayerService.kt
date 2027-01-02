@@ -12,6 +12,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
+import com.example.myapp.content.MediaAssetResolver
 import com.example.myapp.media.utils.TimedText
 import com.example.myapp.media.utils.TimedTextUtils
 import com.example.myapp.model.MediaResource
@@ -47,6 +48,7 @@ class MediaPlayerService private constructor(private val context: Context) {
     private var mediaSession: MediaSession? = null
     
     private val TAG = "MediaPlayerService"
+    private val mediaAssetResolver = MediaAssetResolver.getInstance(context)
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var pollingJob: Job? = null
     private var timedTextJob: Job? = null
@@ -304,7 +306,7 @@ class MediaPlayerService private constructor(private val context: Context) {
     private fun processResourceUri(mediaResource: MediaResource): Uri {
         return when (mediaResource.source) {
             MediaResource.Source.ASSETS -> {
-                Uri.parse(normalizeAssetUri(mediaResource.uri))
+                mediaAssetResolver.resolvePlayableUri(normalizeAssetUri(mediaResource.uri))
             }
             MediaResource.Source.RAW -> {
                 if (mediaResource.uri.startsWith("rawresource://")) {
@@ -338,10 +340,10 @@ class MediaPlayerService private constructor(private val context: Context) {
     private fun buildMediaUri(resourcePath: String): Uri {
         return when {
             resourcePath.startsWith("asset:///") || resourcePath.startsWith("asset:/") -> {
-                Uri.parse(normalizeAssetUri(resourcePath))
+                mediaAssetResolver.resolvePlayableUri(normalizeAssetUri(resourcePath))
             }
             resourcePath.startsWith("audio/") || resourcePath.startsWith("video/") -> {
-                Uri.parse("asset:///${resourcePath.trimStart('/')}")
+                mediaAssetResolver.resolvePlayableUri("asset:///${resourcePath.trimStart('/')}")
             }
             resourcePath.startsWith("rawresource://") ||
                 resourcePath.startsWith("android.resource://") ||

@@ -18,9 +18,10 @@ object FarmSpriteLoader {
             "sprites/farm/$assetName.webp",
             "sprites/farm/${assetName.removeSuffix("_happy")}_idle.webp"
         )
+        val resolver = com.example.myapp.content.MediaAssetResolver.getInstance(context)
         for (path in candidates) {
             val bmp = runCatching {
-                context.applicationContext.assets.open(path).use { stream ->
+                resolver.openInputStreamOrNull(path)?.use { stream ->
                     BitmapFactory.decodeStream(stream)?.asImageBitmap()
                 }
             }.getOrNull()

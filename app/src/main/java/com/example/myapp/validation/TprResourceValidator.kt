@@ -47,11 +47,7 @@ class TprResourceValidator(
 
     private fun assetExists(assetPath: String): Boolean {
         val relative = normalizeAssetRelativePath(assetPath)
-        return try {
-            context.assets.open(relative).use { true }
-        } catch (_: Exception) {
-            false
-        }
+        return com.example.myapp.content.MediaAssetResolver.getInstance(context).existsAnywhere(relative)
     }
 
     companion object {

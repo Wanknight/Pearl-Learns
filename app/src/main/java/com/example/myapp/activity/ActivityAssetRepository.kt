@@ -1,6 +1,7 @@
 package com.example.myapp.activity
 
 import android.content.Context
+import com.example.myapp.content.MediaAssetResolver
 
 data class PilotCourseEntry(
     val courseKey: String,
@@ -15,20 +16,23 @@ data class PilotCourseEntry(
  */
 class ActivityAssetRepository(context: Context) {
     private val appContext = context.applicationContext
+    private val resolver = MediaAssetResolver.getInstance(appContext)
 
     @Volatile
     private var cachedManifest: VoiceManifest? = null
 
     fun loadVoiceManifest(): VoiceManifest {
         cachedManifest?.let { return it }
-        val raw = appContext.assets.open(VOICE_MANIFEST_ASSET).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val raw = resolver.readTextOrNull(VOICE_MANIFEST_ASSET)
+            ?: error("缺少语音清单：$VOICE_MANIFEST_ASSET")
         return ActivitySpecParser.parseVoiceManifest(raw).also { cachedManifest = it }
     }
 
     fun loadLessonSpec(activityUnitId: String, subjectId: String = "english_tpr"): ActivityLessonSpec {
         val assetPath = LESSON_ASSET_MAP[ActivityUnitKey(subjectId, activityUnitId).canonicalKey]
             ?: "activity_lessons/$subjectId/$activityUnitId.json"
-        val raw = appContext.assets.open(assetPath).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val raw = resolver.readTextOrNull(assetPath)
+            ?: error("缺少活动课配置：$assetPath")
         return ActivitySpecParser.parseLessonSpec(raw)
     }
 
@@ -50,7 +54,7 @@ class ActivityAssetRepository(context: Context) {
     fun findOptionalSfxAsset(targetKey: String): String? {
         val candidates = listOf("sfx/animals/$targetKey.mp3", "sfx/$targetKey.mp3")
         return candidates.firstOrNull { path ->
-            runCatching { appContext.assets.open(path).use { true } }.getOrDefault(false)
+            resolver.existsAnywhere(path)
         }
     }
 

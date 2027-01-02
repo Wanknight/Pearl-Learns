@@ -18,9 +18,13 @@ class FarmSessionController(
     fun startCourse(
         courseId: FarmCourseId,
         isReplay: Boolean = false,
-        targetOnLeft: Boolean = initialRandomLeft
+        targetOnLeft: Boolean = initialRandomLeft,
+        demonstrated: Set<String> = emptySet()
     ): FarmSessionState {
-        val steps = FarmCourseCatalog.stepsFor(courseId, isReplay)
+        val steps = FarmCourseCatalog.stepsFor(courseId, isReplay).map {
+            if (it.targetId in demonstrated && it.targetId.startsWith("english_tpr:"))
+                it.copy(isSameSessionAfterDemo = true) else it
+        }
         return update(FarmSessionState(
             courseId = courseId, steps = steps, activeToken = state.activeToken + 1,
             isPlayingPrompt = true, initialLeft = targetOnLeft,
@@ -51,7 +55,9 @@ class FarmSessionController(
             trials = trials + FarmTrial(step.stepId, step.targetId, step.mode,
                 step.isSameSessionAfterDemo, step.animalName)
         }
-        update(state.copy(activeToken = token + 1, isPlayingPrompt = false, trials = trials,
+        val met = if (step.mode == FarmStageMode.INTRO_MEET || step.mode == FarmStageMode.FIND_IN_BUSH)
+            state.metAnimals + step.targetAnimal else state.metAnimals
+        update(state.copy(activeToken = token + 1, isPlayingPrompt = false, trials = trials, metAnimals = met,
             waitingRemainingMs = step.waitAfterMs, waitingTotalMs = step.waitAfterMs))
         if (step.waitAfterMs > 0 || step.mode in manualSteps) return state
         return advanceToNextStep()
@@ -110,15 +116,19 @@ class FarmSessionController(
         update(state.copy(duckHasBowl = state.duckHasBowl || animal == "duck",
             pigHasBowl = state.pigHasBowl || animal == "pig", assignedBowlCount = used.size,
             selectedBowl = null, usedBowls = used))
-        if (used.size == 2) update(state.copy(waitingRemainingMs = 1700, waitingTotalMs = 1700))
+        // The manual board has no running timer. Arm a new one when the last bowl lands.
+        if (used.size == 2) update(state.copy(activeToken = state.activeToken + 1,
+            waitingRemainingMs = 1700, waitingTotalMs = 1700))
         return used.size == 2
     }
 
     fun teacherPick(animal: String): FarmSessionState {
         val step = state.currentStep ?: return state
-        if (!state.canInteract || step.mode != FarmStageMode.TEACHER_BOARD ||
+        if (state.isPaused || state.isCompleted || state.error || step.mode != FarmStageMode.TEACHER_BOARD ||
             animal !in step.boardAnimals) return state
-        return update(state.copy(teacherPicks = state.teacherPicks + animal))
+        if (state.isPlayingPrompt) return update(state.copy(pendingTeacherPick = animal))
+        return update(state.copy(teacherPicks = state.teacherPicks + animal,
+            pendingTeacherPick = null, metAnimals = state.metAnimals + animal))
     }
 
     fun pause(reason: PauseReason): FarmSessionState {
@@ -150,7 +160,7 @@ class FarmSessionController(
     private fun finish(early: Boolean) = update(state.copy(
         activeToken = state.activeToken + 1, isPlayingPrompt = false, waitingRemainingMs = 0,
         waitingTotalMs = 0, activePauseReasons = emptySet(), isCompleted = true, error = false,
-        earlyExit = early, settlementStatus = if (early && state.trials.isEmpty()) "SKIPPED" else "SAVING"
+        earlyExit = early, settlementStatus = if (early && state.trials.isEmpty() && state.metAnimals.isEmpty()) "SKIPPED" else "SAVING"
     ))
 
     fun exitEarly(): FarmSessionState = if (state.isCompleted) state else finish(true)

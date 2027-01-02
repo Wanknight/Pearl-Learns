@@ -34,7 +34,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapp.pearl.PearlCompanionState
+import com.example.myapp.pearl.PearlGuideCard
+import com.example.myapp.pearl.PearlGuideRole
 import com.example.myapp.ui.components.CardSize
+import com.example.myapp.ui.components.PearlMood
 import com.example.myapp.ui.components.PictureBookBaseCard
 import com.example.myapp.ui.components.PictureBookButton
 import com.example.myapp.ui.components.PictureBookUiConstants
@@ -46,6 +50,7 @@ import com.example.myapp.ui.theme.PearlDisplayFont
 @Composable
 fun ParentAdvisorScreen(
     initialAgeMonths: Int = 18,
+    pearlCompanion: PearlCompanionState = PearlCompanionState(),
     onBack: () -> Unit
 ) {
     var selectedScenario by remember { mutableStateOf<ParentingScenario?>(ParentingScenario.RESTLESS) }
@@ -85,11 +90,12 @@ fun ParentAdvisorScreen(
             )
         }
 
-        Text(
-            text = "点选家里常见的启蒙困扰，即刻获取贴合宝宝月龄的零焦虑引导方法：",
-            fontFamily = PearlBodyFont,
-            fontSize = 15.sp,
-            color = PictureBookUiConstants.TEXT_COLOR_SECONDARY
+        PearlGuideCard(
+            role = PearlGuideRole.FAQ,
+            mood = PearlMood.GUIDE,
+            companion = pearlCompanion,
+            title = "小珍珠来帮爸爸妈妈解惑啦",
+            message = "点选家里常见的启蒙困扰，即刻获取贴合宝宝月龄的零焦虑引导方法~"
         )
 
         FlowRow(

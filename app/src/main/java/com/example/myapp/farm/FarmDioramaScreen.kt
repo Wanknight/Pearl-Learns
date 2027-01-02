@@ -57,7 +57,8 @@ fun FarmDioramaScreen(
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var state by rememberSaveable {
-        mutableStateOf(FarmSessionController().startCourse(initialCourseId, targetOnLeft = Random.nextBoolean()))
+        mutableStateOf(FarmSessionController().startCourse(initialCourseId,
+            isReplay = initialCourseId.badgeId in profile.unlockedStickers, targetOnLeft = Random.nextBoolean()))
     }
     val controller = remember { FarmSessionController(restored = state) }
     var page by rememberSaveable { mutableStateOf(if (openBook) FarmPage.COURSES else null) }
@@ -66,11 +67,37 @@ fun FarmDioramaScreen(
     var songPaused by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var feedback by remember(state.visitId, state.stepIndex) { mutableStateOf<String?>(null) }
+    var heard by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var localSeenGuides by rememberSaveable { mutableStateOf(profile.farmJournal.seenGuides.toList()) }
+    var manualGuide by remember { mutableStateOf<FarmGameType?>(null) }
     val manifest = remember { runCatching { assetRepository.loadVoiceManifest() }.getOrNull() }
     val audio = remember { FarmAudio(context) }
     val bg = remember { FarmSpriteLoader.load(context, "farm_bg_meadow") }
     val saving = state.settlementStatus == "SAVING"
-    val busy = page != null || song || isEyeRestPaused
+    val allSeenGuides = remember(localSeenGuides, profile.farmJournal.seenGuides) {
+        profile.farmJournal.seenGuides + localSeenGuides
+    }
+    val autoGuide = if (
+        page == null && !song && !isEyeRestPaused &&
+        !state.isCompleted && !state.isPaused && !state.error
+    ) {
+        val stepGuide = state.currentStep?.mode?.gameType
+        if (stepGuide != null && stepGuide.id !in allSeenGuides) stepGuide else null
+    } else null
+    val activeGuide = manualGuide ?: autoGuide
+    val busy = page != null || song || isEyeRestPaused || activeGuide != null
+
+    LaunchedEffect(activeGuide) {
+        if (activeGuide != null) audio.stop()
+    }
+    fun dismissGuide() {
+        val shown = activeGuide ?: return
+        manualGuide = null
+        if (shown.id !in allSeenGuides) {
+            localSeenGuides = (localSeenGuides + shown.id).distinct()
+            profileStore.markFarmGuideSeen(shown.id)
+        }
+    }
 
     fun pause(reason: PauseReason = PauseReason.USER_PAUSE) {
         if (song) {
@@ -106,7 +133,7 @@ fun FarmDioramaScreen(
     fun launch(course: FarmCourseId, replay: Boolean = false) {
         if (saving || isEyeRestPaused) return
         audio.stop()
-        if (!state.isCompleted && state.trials.isNotEmpty()) {
+        if (!state.isCompleted && (state.trials.isNotEmpty() || state.metAnimals.isNotEmpty())) {
             val unfinished = FarmVisit.from(state.copy(isCompleted = true, earlyExit = true), ChildProfileStore.todayIso())
             if (!profileStore.recordFarmVisit(unfinished)) {
                 message = "这一段还没保存，请再试一次"
@@ -115,7 +142,10 @@ fun FarmDioramaScreen(
         }
         page = null
         fromHome = false
-        state = controller.startCourse(course, replay, Random.nextBoolean())
+        val previous = profileStore.profile.value.farmJournal.visits.filter { it.session == state.sessionId }
+        val demonstrated = previous.flatMap { it.trials }.map { it.targetId }.toSet() + heard
+        state = controller.startCourse(course, replay || course.badgeId in profile.unlockedStickers,
+            Random.nextBoolean(), demonstrated)
     }
     fun exit() {
         audio.stop()
@@ -127,6 +157,7 @@ fun FarmDioramaScreen(
     fun back() {
         when {
             saving || isEyeRestPaused -> Unit
+            activeGuide != null -> dismissGuide()
             song -> closeSong()
             page != null -> leaveBook()
             state.isCompleted -> onBackToHome()
@@ -159,8 +190,15 @@ fun FarmDioramaScreen(
         else state = controller.releasePause(PauseReason.EYE_REST)
     }
 
+    fun speakAnimal(id: String) {
+        val info = findFarmAnimal(id)
+        heard = (heard + "english_tpr:$id").distinct()
+        audio.animalCue(manifest, assetRepository.findOptionalSfxAsset(id), info.wordVoice)
+        feedback = "大人来学${info.name}，${info.action}"
+    }
+
     // Each complete utterance (including its follow-up) shares one immutable token.
-    LaunchedEffect(state.activeToken, busy) {
+    LaunchedEffect(state.activeToken, busy, state.waitingTotalMs > 0L) {
         val current = controller.state
         val step = current.currentStep ?: return@LaunchedEffect
         if (busy || current.isPaused || current.isCompleted || current.error) return@LaunchedEffect
@@ -168,7 +206,16 @@ fun FarmDioramaScreen(
         if (current.isPlayingPrompt) {
             val ids = listOfNotNull(step.voiceId, step.followUpVoiceId)
             audio.voices(manifest, ids, prompt = true) { ok ->
+                if (controller.state.activeToken != token) return@voices
+                if (ok && step.mode in listOf(FarmStageMode.INTRO_MEET, FarmStageMode.WADDLE_WALK)) heard = (heard + step.targetId).distinct()
                 state = if (ok) controller.onPromptEnded(token) else controller.failPrompt(token)
+                if (ok) {
+                    feedback = null
+                    state.pendingTeacherPick?.let { id ->
+                        state = controller.teacherPick(id)
+                        speakAnimal(id)
+                    }
+                }
             }
             delay(ids.sumOf { manifest?.find(it)?.durationMs ?: 0L } + 6000L)
             if (controller.state.activeToken == token && controller.state.isPlayingPrompt) {
@@ -253,7 +300,6 @@ fun FarmDioramaScreen(
                                 if (!it) message = "暂时没有这条语音"
                             }
                         }
-                        if (!profileStore.discoverFarmAnimal(animal.id)) message = "这次遇见还没记下"
                     },
                     onObserve = observe, onSong = { openSong() }, onClose = { leaveBook() })
                 state.isCompleted -> FarmSummary(state, profile, observe,
@@ -271,8 +317,17 @@ fun FarmDioramaScreen(
                     FarmButton("听整首儿歌", Modifier.fillMaxWidth(), Ink.SkyPaper) { openSong() }
                     FarmButton("今天到这里", Modifier.fillMaxWidth(), Ink.PaperSheetWarm) { exit() }
                 }
+                activeGuide != null -> FarmGameGuideCard(
+                    guide = activeGuide,
+                    primaryLabel = if (manualGuide != null) "我知道啦，继续玩" else "看懂啦，开始！",
+                    onDismiss = { dismissGuide() }
+                )
                 else -> FarmPlay(state, profile.animationsEnabled, feedback,
                     onPause = { pause() },
+                    onGuide = {
+                        audio.stop()
+                        manualGuide = state.currentStep?.mode?.gameType
+                    },
                     onBook = { open(FarmPage.COURSES) },
                     onExit = { exit() },
                     onReplay = { feedback = null; state = controller.replayPrompt() },
@@ -313,16 +368,9 @@ fun FarmDioramaScreen(
                         }
                     },
                     onAnimal = { id ->
-                        if (controller.state.canInteract) {
-                            val info = findFarmAnimal(id)
-                            state = controller.teacherPick(id)
-                            audio.animalCue(
-                                manifest,
-                                assetRepository.findOptionalSfxAsset(id),
-                                info.wordVoice
-                            )
-                            feedback = "大人来学${info.name}：${info.action}"
-                        } else feedback = "等说完，就轮到宝宝啦"
+                        state = controller.teacherPick(id)
+                        if (state.canInteract) speakAnimal(id)
+                        else feedback = "等说完，就轮到宝宝啦"
                     })
             }
             message?.let { FarmLabel(it, Ink.PeachPaper, Modifier.align(Alignment.BottomCenter)) }
@@ -333,14 +381,15 @@ fun FarmDioramaScreen(
 @Composable
 private fun FarmPlay(
     state: FarmSessionState, animate: Boolean, feedback: String?,
-    onPause: () -> Unit, onBook: () -> Unit, onExit: () -> Unit, onReplay: () -> Unit, onNext: () -> Unit,
+    onPause: () -> Unit, onGuide: () -> Unit, onBook: () -> Unit, onExit: () -> Unit, onReplay: () -> Unit, onNext: () -> Unit,
     onChoice: (Boolean) -> Unit, onBowl: (Int, String?) -> Unit, onAnimal: (String) -> Unit
 ) {
     val step = state.currentStep ?: return
     val reveal = state.revealState == "TIMEOUT_REVEAL"
     val hint = when {
+        state.isPlayingPrompt && step.mode == FarmStageMode.BOWL_SHARE -> "先听一听，等说完再送碗"
         reveal -> "看，${step.animalName}在这里。一起指一指吧"
-        feedback != null && !(feedback.startsWith("等说完") && state.canInteract) -> feedback
+        feedback != null -> feedback
         else -> step.caregiverHint
     }
     val manual = when (step.mode) {
@@ -369,15 +418,34 @@ private fun FarmPlay(
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FarmButton("暂停", color = Ink.PaperSheetWarm, onClick = onPause)
-                FarmLabel(step.displayTitle, modifier = Modifier.weight(1f))
-                FarmText("${state.stepIndex + 1}/${state.steps.size}", modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp)).background(Ink.PaperSheetWarm).padding(7.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Ink.PaperSheetWarm)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "第 ${state.stepIndex + 1}/${state.steps.size} 节 · ${step.mode.sectionName}",
+                        fontFamily = PearlBodyFont,
+                        fontSize = 11.sp,
+                        color = Ink.InkSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = step.displayTitle,
+                        fontFamily = PearlDisplayFont,
+                        fontSize = 16.sp,
+                        color = Ink.InkPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                FarmButton("? 玩法", color = Ink.SkyPaper, onClick = onGuide)
             }
-            LinearProgressIndicator(progress = { state.progressFraction },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)),
-                color = Ink.TerracottaHero, trackColor = Ink.PaperSheetWarm)
+            FarmStepBoundaryBar(state.steps, state.stepIndex)
             Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(24.dp))) {
                     key(state.visitId, step.stepId) {
@@ -404,7 +472,8 @@ private fun FarmSummary(
     val saved = state.settlementStatus == "SAVED" && visit != null
     var expand by rememberSaveable(state.visitId) { mutableStateOf(false) }
     PaperPanel {
-        PaperSprite("char_${state.courseId.heroAnimal}_happy", Modifier.size(108.dp))
+        val hero = state.teacherPicks.lastOrNull() ?: state.courseId.heroAnimal
+        PaperSprite("char_${hero}_happy", Modifier.size(108.dp))
         FarmText(if (state.earlyExit) "今天先玩到这里" else "${profile.babyNickname}，真棒！", true)
         when (state.settlementStatus) {
             "SAVING" -> FarmText("正在保存…")

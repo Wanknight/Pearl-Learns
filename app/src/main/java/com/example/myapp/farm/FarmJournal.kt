@@ -11,13 +11,14 @@ data class FarmVisit(
     val completed: Boolean,
     val seconds: Long,
     val trials: List<FarmTrial>,
-    val stars: Int = 0
+    val stars: Int = 0,
+    val metAnimals: Set<String> = emptySet()
 ) {
     companion object {
         fun from(state: FarmSessionState, date: String): FarmVisit {
             require(state.isCompleted)
             return FarmVisit(state.visitId, state.sessionId, state.courseId, date, !state.earlyExit,
-                state.elapsedMs / 1000, state.trials)
+                state.elapsedMs / 1000, state.trials, metAnimals = state.metAnimals)
         }
     }
 }
@@ -32,7 +33,8 @@ val FarmOutcome.label: String get() = when (this) {
 
 data class FarmJournal(
     val visits: List<FarmVisit> = emptyList(),
-    val discovered: Set<String> = emptySet()
+    val discovered: Set<String> = emptySet(),
+    val seenGuides: Set<String> = emptySet()
 ) {
     fun recommend(): FarmCourseId {
         val done = visits.filter { it.completed }.map { it.course }
@@ -40,10 +42,16 @@ data class FarmJournal(
         if (!last.completed) return last.course
         if (last.course == FarmCourseId.BOWL_SHARE && last.trials.any { it.outcome == FarmOutcome.INDEPENDENT })
             return FarmCourseId.TABLE_PLAY
-        if (last.course == FarmCourseId.LISTEN_MIX) {
-            last.trials.firstOrNull { it.outcome == FarmOutcome.TRY_AGAIN }?.let {
-                return if (it.targetId == "english_tpr:duck") FarmCourseId.DUCK_HIDE_SEEK else FarmCourseId.PIG_HIDE_SEEK
-            }
+        last.trials.firstOrNull {
+            it.task == FarmStageMode.FIND_IN_BUSH && it.outcome == FarmOutcome.TRY_AGAIN
+        }?.let { trial ->
+            val id = trial.targetId.removePrefix("english_tpr:")
+            val solo = listOf(FarmCourseId.DUCK_HIDE_SEEK, FarmCourseId.PIG_HIDE_SEEK,
+                FarmCourseId.COW_HIDE_SEEK, FarmCourseId.HORSE_HIDE_SEEK,
+                FarmCourseId.SHEEP_BARN_SEEK, FarmCourseId.ROOSTER_BARN_SEEK,
+                FarmCourseId.DOG_HIDE_SEEK, FarmCourseId.CAT_HIDE_SEEK,
+                FarmCourseId.FROG_POND_SEEK)
+            solo.firstOrNull { it.heroAnimal == id && it != last.course }?.let { return it }
         }
         // Activities with props and the open board are always opt-in.
         val route = listOf(
@@ -53,6 +61,8 @@ data class FarmJournal(
             FarmCourseId.MEADOW_MIX, FarmCourseId.BOWL_SHARE,
             FarmCourseId.SHEEP_BARN_SEEK, FarmCourseId.ROOSTER_BARN_SEEK,
             FarmCourseId.BARN_MIX, FarmCourseId.MEMORY,
+            FarmCourseId.DOG_HIDE_SEEK, FarmCourseId.CAT_HIDE_SEEK,
+            FarmCourseId.FROG_POND_SEEK, FarmCourseId.YARD_MIX, FarmCourseId.POND_MIX,
             FarmCourseId.PARTY_PARADE, FarmCourseId.BIG_FRIENDS_QUIZ
         )
         return route.firstOrNull { it !in done } ?: route.maxBy { done.indexOf(it) }
@@ -84,6 +94,7 @@ data class FarmJournal(
     fun encode(): String = JSONObject().apply {
         put("version", 1)
         put("discovered", JSONArray(discovered.toList()))
+        put("seenGuides", JSONArray(seenGuides.toList()))
         put("visits", JSONArray().apply {
             visits.forEach { v ->
                 put(JSONObject().apply {
@@ -94,6 +105,7 @@ data class FarmJournal(
                     put("completed", v.completed)
                     put("seconds", v.seconds)
                     put("stars", v.stars)
+                    put("met", JSONArray(v.metAnimals.toList()))
                     put("trials", JSONArray().apply {
                         v.trials.forEach { trial ->
                             put(JSONObject().apply {
@@ -131,10 +143,15 @@ data class FarmJournal(
                                 FarmStageMode.valueOf(t.getString("task")), t.getBoolean("demo"),
                                 t.getString("animal"), t.optString("first").ifBlank { null },
                                 FarmOutcome.entries.find { it.name == t.optString("outcome") })
-                        }, obj.optInt("stars"))
+                        }, obj.optInt("stars"), obj.optJSONArray("met")?.let { met ->
+                            (0 until met.length()).map { met.getString(it) }.toSet()
+                        }.orEmpty())
                 }.getOrNull()
             }
-            return FarmJournal(visits, (0 until animals.length()).map { animals.getString(it) }.toSet())
+            val seen = root.optJSONArray("seenGuides")?.let { arr ->
+                (0 until arr.length()).map { arr.getString(it) }.toSet()
+            }.orEmpty()
+            return FarmJournal(visits, (0 until animals.length()).map { animals.getString(it) }.toSet(), seen)
         }
     }
 }

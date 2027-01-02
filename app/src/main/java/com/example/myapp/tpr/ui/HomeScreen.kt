@@ -74,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapp.activity.ActivityAssetRepository
 import com.example.myapp.activity.PilotCourseEntry
+import com.example.myapp.pearl.PearlCompanionState
+import com.example.myapp.pearl.PearlDressedAvatar
 import com.example.myapp.profile.ChildProfile
 import com.example.myapp.profile.ChildProfileStore
 import com.example.myapp.tpr.viewmodel.HomeViewModel
@@ -105,6 +107,7 @@ fun HomeScreen(
     onWeekPlanClick: () -> Unit,
     onMediaLibraryClick: () -> Unit,
     onStickerBookClick: () -> Unit = {},
+    onPearlCompanionClick: () -> Unit = onStickerBookClick,
     onSettingsClick: () -> Unit,
     pilotTitle: String = "Hello Hello! · 今天谁来打招呼",
     pilotPostureHint: String = "坐着或站着都能玩 · 不用准备东西",
@@ -177,9 +180,9 @@ fun HomeScreen(
                             }
                         )
                         CraftStickerChip(
-                            text = "⭐ ${childProfile.totalStars}",
+                            text = "⭐ ${childProfile.pearlCompanion.spendableStars(childProfile.totalStars)}",
                             bgColor = CraftedPalette.ButterTape,
-                            onClick = onStickerBookClick
+                            onClick = onPearlCompanionClick
                         )
                     }
                 }
@@ -200,6 +203,8 @@ fun HomeScreen(
                             isCompletedToday = isCompletedToday,
                             isNight = isNight,
                             mascotSize = 112.dp,
+                            companion = childProfile.pearlCompanion,
+                            onAvatarClick = onPearlCompanionClick,
                             pilotCourses = pilotCourses,
                             selectedPilotCourseKey = selectedPilotCourseKey,
                             onSelectPilotCourse = onSelectPilotCourse,
@@ -260,6 +265,10 @@ fun HomeScreen(
                             isCompletedToday = isCompletedToday,
                             isNight = isNight,
                             mascotSize = 142.dp,
+                            companion = childProfile.pearlCompanion,
+                            onAvatarClick = onPearlCompanionClick,
+                            hint = if (selectedPilotCourseKey == ActivityAssetRepository.COURSE_016)
+                                pilotHandoffHint?.let { "上次 · $it" } ?: pilotPostureHint else null,
                             pilotCourses = pilotCourses,
                             selectedPilotCourseKey = selectedPilotCourseKey,
                             onSelectPilotCourse = onSelectPilotCourse,
@@ -416,6 +425,9 @@ private fun CraftStageCard(
     isCompletedToday: Boolean,
     isNight: Boolean,
     mascotSize: Dp,
+    companion: PearlCompanionState = PearlCompanionState(),
+    onAvatarClick: () -> Unit = {},
+    hint: String? = null,
     pilotCourses: List<PilotCourseEntry> = emptyList(),
     selectedPilotCourseKey: String = "",
     onSelectPilotCourse: (String) -> Unit = {},
@@ -439,7 +451,7 @@ private fun CraftStageCard(
                 .background(CraftedPalette.UmberShadow.copy(alpha = 0.16f))
                 .padding(bottom = 5.dp) // 模拟立体厚纸板底边厚度
                 .clip(RoundedCornerShape(28.dp))
-                .background(CraftedPalette.PaperSheetWarm)
+                .background(companion.backdropItem.previewColor)
                 .border(
                     width = 2.dp,
                     color = CraftedPalette.UmberShadow.copy(alpha = 0.22f),
@@ -474,14 +486,16 @@ private fun CraftStageCard(
                             .clip(RoundedCornerShape(50))
                             .background(CraftedPalette.MintFelt.copy(alpha = 0.72f))
                     )
-                    PearlMascotAvatar(
+                    PearlDressedAvatar(
                         mood = when {
                             isCompletedToday -> PearlMood.CHEER
                             isNight -> PearlMood.SLEEP
                             else -> PearlMood.WAVE
                         },
+                        companion = companion,
                         size = mascotSize,
-                        modifier = Modifier.padding(bottom = 8.dp)
+                        modifier = Modifier.padding(bottom = 6.dp),
+                        onClick = onAvatarClick
                     )
                 }
 
@@ -496,7 +510,12 @@ private fun CraftStageCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                // 轻巧三歌纸片贴纸切换条（拍手歌 / 小手指 / 农场歌）
+                if (!hint.isNullOrBlank()) {
+                    Text(hint, fontFamily = PearlBodyFont, fontSize = 14.sp, color = CraftedPalette.InkSecondary,
+                        textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+
+                // 亲子活动切换
                 if (pilotCourses.size > 1) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -691,7 +710,7 @@ private fun CraftDurationToggle(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "选玩法 · 图鉴 · 记录  ›",
+                text = "选玩法 · 地图 · 图鉴  ›",
                 fontFamily = PearlDisplayFont,
                 fontSize = 13.sp,
                 color = PictureBookUiConstants.TEXT_COLOR

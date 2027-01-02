@@ -30,9 +30,38 @@ class OtaUpdateTest {
         val manifest = OtaManifestParser.parse(raw)
         assertEquals(2, manifest.versionCode)
         assertEquals("1.1", manifest.versionName)
+        assertFalse(manifest.isSlimApk)
         assertTrue(manifest.isNewerThan(currentVersionCode = 1, currentSdkInt = 34))
         assertFalse(manifest.isNewerThan(currentVersionCode = 2, currentSdkInt = 34))
         assertFalse(manifest.isNewerThan(currentVersionCode = 1, currentSdkInt = 23))
+    }
+
+    @Test
+    fun manifestParser_parsesSlimReleaseWithMediaManifestUrl() {
+        val raw = """
+            {
+              "versionCode": 11,
+              "versionName": "1.7.00",
+              "apkMode": "slim",
+              "apkUrl": "https://github.com/Wanknight/Pearl-Learns/releases/download/v1.7.00/zhenguoli-slim-v1.7.00-b11.apk",
+              "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "fileSizeBytes": 26214400,
+              "minSdk": 24,
+              "mediaManifestUrl": "https://github.com/Wanknight/Pearl-Learns/releases/download/media-store/media_manifest.json",
+              "fullApkUrl": "https://github.com/Wanknight/Pearl-Learns/releases/download/v1.7.00/zhenguoli-v1.7.00-b11.apk",
+              "fullApkSizeBytes": 498000000,
+              "changelog": "升级为本体与音视频分离更新架构"
+            }
+        """.trimIndent()
+
+        val manifest = OtaManifestParser.parse(raw)
+        assertTrue(manifest.isSlimApk)
+        assertEquals(
+            "https://github.com/Wanknight/Pearl-Learns/releases/download/media-store/media_manifest.json",
+            manifest.mediaManifestUrl
+        )
+        assertEquals(498_000_000L, manifest.fullApkSizeBytes)
+        assertTrue(manifest.isNewerThan(currentVersionCode = 10, currentSdkInt = 34))
     }
 
     @Test

@@ -49,6 +49,7 @@ import com.example.myapp.ROUTE_MAIN
 import com.example.myapp.ROUTE_MEDIA_PLAYER
 import com.example.myapp.ROUTE_MEDIA_RESOURCES
 import com.example.myapp.ROUTE_PARENT_ADVISOR
+import com.example.myapp.ROUTE_PEARL_COMPANION
 import com.example.myapp.ROUTE_SETTINGS
 import com.example.myapp.ROUTE_STICKER_BOOK
 import com.example.myapp.ROUTE_TPR_WEEK_PLANS
@@ -57,6 +58,7 @@ import com.example.myapp.activity.ActivityAssetRepository
 import com.example.myapp.activity.ActivityPilotPlayerScreen
 import com.example.myapp.advisor.ParentAdvisorScreen
 import com.example.myapp.farm.FarmDioramaScreen
+import com.example.myapp.pearl.PearlCompanionScreen
 import com.example.myapp.core.AppContainer
 import com.example.myapp.database.WeekPlan
 import com.example.myapp.media.ui.AudioPlayerScreen
@@ -273,6 +275,9 @@ fun PearlAppShell(
                         onStickerBookClick = {
                             navController.navigate(ROUTE_STICKER_BOOK) { launchSingleTop = true }
                         },
+                        onPearlCompanionClick = {
+                            navController.navigate(ROUTE_PEARL_COMPANION) { launchSingleTop = true }
+                        },
                         onSettingsClick = {
                             if (childProfile.isKidLockEnabled) {
                                 parentGateTarget = "settings"
@@ -286,7 +291,7 @@ fun PearlAppShell(
                             recommendedPilotSpec?.title ?: "Hello Hello! · 今天谁来打招呼"
                         },
                         pilotPostureHint = if (selectedPilotCourseKey == ActivityAssetRepository.COURSE_016) {
-                            "不用道具 · 随时可停"
+                            childProfile.farmJournal.recommend().goal
                         } else {
                             recommendedPilotSpec?.postureAndProps ?: "坐着或站着都能玩 · 不用准备东西"
                         },
@@ -335,6 +340,14 @@ fun PearlAppShell(
                             homeViewModel.loadHomeData()
                             navController.popBackStack()
                         }
+                    )
+                }
+
+                composable(ROUTE_PEARL_COMPANION) {
+                    PearlCompanionScreen(
+                        profile = childProfile,
+                        profileStore = profileStore,
+                        onBack = { navController.popBackStack() }
                     )
                 }
 
@@ -456,6 +469,7 @@ fun PearlAppShell(
                     SettingsScreen(
                         profileStore = profileStore,
                         otaUpdateManager = container.otaUpdateManager,
+                        contentPackManager = container.contentPackManager,
                         feedbackManager = container.feedbackManager,
                         userPreferences = container.userPreferences,
                         onBack = { navController.popBackStack() },
@@ -469,6 +483,14 @@ fun PearlAppShell(
                         onParentAdvisor = { navController.navigate(ROUTE_PARENT_ADVISOR) },
                         onImportCoursePackage = {
                             zipPickerLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                        },
+                        onContentResourcesChanged = {
+                            appScope.launch {
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    container.mediaResourceManager.refreshMediaResources()
+                                }
+                                mediaResourceViewModel.loadAllMediaResources()
+                            }
                         }
                     )
                 }
@@ -476,6 +498,7 @@ fun PearlAppShell(
                 composable(ROUTE_PARENT_ADVISOR) {
                     ParentAdvisorScreen(
                         initialAgeMonths = childProfile.babyAgeMonths,
+                        pearlCompanion = childProfile.pearlCompanion,
                         onBack = { navController.popBackStack() }
                     )
                 }
@@ -666,6 +689,7 @@ fun PearlAppShell(
                     LearningReportScreen(
                         userPreferences = container.userPreferences,
                         weeklyReport = reportState,
+                        pearlCompanion = childProfile.pearlCompanion,
                         onBack = { navController.popBackStack() },
                         onShare = {
                             val shareText = "${childProfile.babyNickname}第 ${reportState.weekNumber} 周已完成 ${reportState.studyDays} 天 TPR 英语启蒙（共 ${reportState.totalMinutes} 分钟），累计收获 ${reportState.starsEarned} 颗星星！"

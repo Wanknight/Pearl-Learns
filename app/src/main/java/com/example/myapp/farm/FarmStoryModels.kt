@@ -9,7 +9,8 @@ enum class FarmWeek(val number: Int, val title: String, val subtitle: String) {
     W1(1, "第 1 周 · 初遇农场好朋友", "小鸭 & 小猪 · 草丛捉迷藏"),
     W2(2, "第 2 周 · 草地上的大朋友", "奶牛 & 小马 · 听声 + 分碗"),
     W3(3, "第 3 周 · 谷仓里的晨光", "绵羊 & 公鸡 · 红谷仓 + 记忆"),
-    W4(4, "第 4 周 · 农场大派对", "全 6 位朋友 · 巡游 & 小老师")
+    W4(4, "第 4 周 · 小院与池塘伙伴", "小狗 & 小猫 & 小青蛙 · 听声辨认"),
+    W5(5, "第 5 周 · 农场大派对", "全 9 位朋友 · 巡游 & 小老师")
 }
 
 enum class FarmPropType(val spriteName: String, val label: String) {
@@ -44,11 +45,18 @@ enum class FarmCourseId(
     BARN_MIX("farm_barn_mix", "谷仓听声找（羊&鸡）", "🏠", "farm_barn_mix", "红谷仓里听英语找羊和鸡", FarmWeek.W3, "rooster"),
     MEMORY("farm_memory", "记住藏身处", "🌱", "farm_memory", "先看位置，再找藏起来的朋友", FarmWeek.W3, "sheep"),
 
-    // Week 4 · all 6 animals party + real-world transfer + 6-animal teacher board
-    PARTY_PARADE("farm_party_parade", "大朋友巡游（牛/马/羊/鸡）", "🎉", "farm_party_parade", "放下手机，四位新朋友轮流变动作", FarmWeek.W4, "horse"),
-    BIG_FRIENDS_QUIZ("farm_big_friends_quiz", "全明星找朋友", "🌈", "farm_big_friends_quiz", "草丛和红谷仓，全 6 位朋友混编", FarmWeek.W4, "cow"),
-    TABLE_PLAY("farm_table_play", "玩偶来做客", "🧸", "farm_table", "两个玩偶和三个真碗", FarmWeek.W4, "pig"),
-    TEACHER_BOARD("farm_teacher_board", "宝宝当小老师（全 6 位）", "🌟", "farm_teacher", "点哪只动物，大人就学哪只", FarmWeek.W4, "rooster")
+    // Week 4 · dog, cat, frog
+    DOG_HIDE_SEEK("farm_dog_hide_seek", "小狗摇尾巴", "🐶", "farm_dog", "听 Dog，摇尾巴，拍拍手", FarmWeek.W4, "dog"),
+    CAT_HIDE_SEEK("farm_cat_hide_seek", "小猫伸懒腰", "🐱", "farm_cat", "听 Cat，画胡须，伸懒腰", FarmWeek.W4, "cat"),
+    FROG_POND_SEEK("farm_frog_pond_seek", "小青蛙跳一跳", "🐸", "farm_frog", "听 Frog，蹲一蹲，往前跳", FarmWeek.W4, "frog"),
+    YARD_MIX("farm_yard_mix", "小院点名（狗&猫）", "🌼", "farm_yard_mix", "听英语在小院找小狗和小猫", FarmWeek.W4, "dog"),
+    POND_MIX("farm_pond_mix", "池塘边找朋友（鸭&蛙）", "💧", "farm_pond_mix", "听英语在池塘找小鸭和青蛙", FarmWeek.W4, "frog"),
+
+    // Week 5 · all 9 animals party + real-world transfer + 9-animal teacher board
+    PARTY_PARADE("farm_party_parade", "大朋友巡游（牛/马/羊/鸡）", "🎉", "farm_party_parade", "放下手机，四位朋友轮流变动作", FarmWeek.W5, "horse"),
+    BIG_FRIENDS_QUIZ("farm_big_friends_quiz", "全明星找朋友（全 9 位）", "🌈", "farm_big_friends_quiz", "草丛和红谷仓，全 9 位朋友混编", FarmWeek.W5, "cow"),
+    TABLE_PLAY("farm_table_play", "玩偶来做客", "🧸", "farm_table", "两个玩偶和三个真碗", FarmWeek.W5, "pig"),
+    TEACHER_BOARD("farm_teacher_board", "宝宝当小老师（全 9 位）", "🌟", "farm_teacher", "点哪只动物，大人就学哪只", FarmWeek.W5, "rooster")
 }
 
 enum class FarmStageMode {
@@ -56,7 +64,14 @@ enum class FarmStageMode {
     PAIR_INTRO, MEMORY_PEEK, MEMORY_FIND, LISTEN_MOVE, TABLE_SETUP, TABLE_GIVE, TABLE_CHECK, GOODBYE
 }
 
-data class FarmAnimal(val id: String, val name: String, val face: String, val action: String) {
+data class FarmAnimal(
+    val id: String,
+    val name: String,
+    val face: String,
+    val action: String,
+    val habitat: FarmHabitat,
+    val soloCourse: FarmCourseId
+) {
     val english get() = id.replaceFirstChar { it.uppercase() }
     val wordVoice get() = animalWordVoice(id)
     val demoVoice get() = animalDemoVoice(id)
@@ -72,12 +87,15 @@ fun findFarmAnimal(id: String): FarmAnimal =
     farmAnimals.firstOrNull { it.id == id } ?: farmAnimals.first { it.id == "duck" }
 
 val farmAnimals = listOf(
-    FarmAnimal("cow", "奶牛", "🐮", "双手弯成牛角"),
-    FarmAnimal("horse", "小马", "🐴", "轮流轻拍膝盖"),
-    FarmAnimal("pig", "小猪", "🐷", "轻轻顶鼻尖"),
-    FarmAnimal("sheep", "绵羊", "🐑", "在耳边画卷儿"),
-    FarmAnimal("duck", "小鸭", "🦆", "合起小手做鸭嘴"),
-    FarmAnimal("rooster", "公鸡", "🐓", "手掌放头顶做鸡冠")
+    FarmAnimal("duck", "小鸭", "🦆", "合起小手做鸭嘴", FarmHabitat.POND, FarmCourseId.DUCK_HIDE_SEEK),
+    FarmAnimal("frog", "青蛙", "🐸", "蹲一蹲往前轻跳", FarmHabitat.POND, FarmCourseId.FROG_POND_SEEK),
+    FarmAnimal("cow", "奶牛", "🐮", "双手弯成牛角", FarmHabitat.MEADOW, FarmCourseId.COW_HIDE_SEEK),
+    FarmAnimal("horse", "小马", "🐴", "轮流轻拍膝盖", FarmHabitat.MEADOW, FarmCourseId.HORSE_HIDE_SEEK),
+    FarmAnimal("pig", "小猪", "🐷", "轻轻顶鼻尖", FarmHabitat.MEADOW, FarmCourseId.PIG_HIDE_SEEK),
+    FarmAnimal("sheep", "绵羊", "🐑", "在耳边画卷儿", FarmHabitat.BARN, FarmCourseId.SHEEP_BARN_SEEK),
+    FarmAnimal("rooster", "公鸡", "🐓", "手掌放头顶做鸡冠", FarmHabitat.BARN, FarmCourseId.ROOSTER_BARN_SEEK),
+    FarmAnimal("dog", "小狗", "🐶", "摇摇尾巴拍拍手", FarmHabitat.YARD, FarmCourseId.DOG_HIDE_SEEK),
+    FarmAnimal("cat", "小猫", "🐱", "摸胡须伸懒腰", FarmHabitat.YARD, FarmCourseId.CAT_HIDE_SEEK)
 )
 
 data class FarmStepSpec(
@@ -156,6 +174,8 @@ data class FarmSessionState(
     val usedBowls: Set<Int> = emptySet(),
     val selectedBowl: Int? = null,
     val teacherPicks: Set<String> = emptySet(),
+    val metAnimals: Set<String> = emptySet(),
+    val pendingTeacherPick: String? = null,
     val trials: List<FarmTrial> = emptyList(),
     val elapsedMs: Long = 0L,
     val error: Boolean = false
@@ -191,7 +211,10 @@ object FarmCourseCatalog {
         "cow" to "horse",
         "horse" to "cow",
         "sheep" to "rooster",
-        "rooster" to "sheep"
+        "rooster" to "sheep",
+        "dog" to "cat",
+        "cat" to "dog",
+        "frog" to "duck"
     )
 
     private val openVoice = mapOf(
@@ -200,7 +223,10 @@ object FarmCourseCatalog {
         "cow" to "farm_cow_open_zh",
         "horse" to "farm_horse_open_zh",
         "sheep" to "farm_sheep_open_zh",
-        "rooster" to "farm_rooster_open_zh"
+        "rooster" to "farm_rooster_open_zh",
+        "dog" to "farm_dog_open_zh",
+        "cat" to "farm_cat_open_zh",
+        "frog" to "farm_frog_open_zh"
     )
 
     private val meetVoice = mapOf(
@@ -209,7 +235,10 @@ object FarmCourseCatalog {
         "cow" to "farm_cow_zh",
         "horse" to "farm_horse_zh",
         "sheep" to "farm_sheep_zh",
-        "rooster" to "farm_rooster_zh"
+        "rooster" to "farm_rooster_zh",
+        "dog" to "farm_dog_zh",
+        "cat" to "farm_cat_zh",
+        "frog" to "farm_frog_zh"
     )
 
     private val findEnVoice = mapOf(
@@ -218,7 +247,10 @@ object FarmCourseCatalog {
         "cow" to "farm_cow_find_en",
         "horse" to "farm_horse_find_en",
         "sheep" to "farm_sheep_find_en",
-        "rooster" to "farm_rooster_find_en"
+        "rooster" to "farm_rooster_find_en",
+        "dog" to "farm_dog_find_en",
+        "cat" to "farm_cat_find_en",
+        "frog" to "farm_frog_find_en"
     )
 
     private val walkEnVoice = mapOf(
@@ -227,7 +259,10 @@ object FarmCourseCatalog {
         "cow" to "farm_cow_walk_en",
         "horse" to "farm_horse_walk_en",
         "sheep" to "farm_sheep_walk_en",
-        "rooster" to "farm_rooster_walk_en"
+        "rooster" to "farm_rooster_walk_en",
+        "dog" to "farm_dog_walk_en",
+        "cat" to "farm_cat_walk_en",
+        "frog" to "farm_frog_walk_en"
     )
 
     private val walkTitle = mapOf(
@@ -236,7 +271,10 @@ object FarmCourseCatalog {
         "cow" to "Walk like a cow!",
         "horse" to "Gallop like a horse!",
         "sheep" to "Hop like a sheep!",
-        "rooster" to "Flap like a rooster!"
+        "rooster" to "Flap like a rooster!",
+        "dog" to "Wag like a dog!",
+        "cat" to "Stretch like a cat!",
+        "frog" to "Jump like a frog!"
     )
 
     private val moveZhVoice = mapOf(
@@ -245,7 +283,10 @@ object FarmCourseCatalog {
         "cow" to "farm_cow_move_zh",
         "horse" to "farm_horse_move_zh",
         "sheep" to "farm_sheep_move_zh",
-        "rooster" to "farm_rooster_move_zh"
+        "rooster" to "farm_rooster_move_zh",
+        "dog" to "farm_dog_move_zh",
+        "cat" to "farm_cat_move_zh",
+        "frog" to "farm_frog_move_zh"
     )
 
     private val moveHint = mapOf(
@@ -254,7 +295,10 @@ object FarmCourseCatalog {
         "cow" to "双手弯成牛角，慢慢走两步",
         "horse" to "小手轮流轻拍膝盖，哒哒跑起来",
         "sheep" to "双手在耳边画小卷儿，轻轻跳一跳",
-        "rooster" to "手掌放头顶做鸡冠，轻轻扇翅膀"
+        "rooster" to "手掌放头顶做鸡冠，轻轻扇翅膀",
+        "dog" to "小手放背后摇尾巴，拍拍手",
+        "cat" to "高高举起小手，舒服伸个懒腰",
+        "frog" to "蹲一蹲往前轻跳，坐着举手蹦也行"
     )
 
     private val meetHint = mapOf(
@@ -263,7 +307,10 @@ object FarmCourseCatalog {
         "cow" to "双手放头顶弯成小牛角",
         "horse" to "小手轮流拍膝盖，哒哒哒",
         "sheep" to "双手在耳边画圆圆的卷儿",
-        "rooster" to "张开手掌放头顶当红鸡冠"
+        "rooster" to "张开手掌放头顶当红鸡冠",
+        "dog" to "摇一摇小尾巴，拍拍小手",
+        "cat" to "轻轻摸摸脸颊，画三根胡须",
+        "frog" to "蹲一蹲，双手张开在膝盖旁"
     )
 
     private fun propFor(animal: String): FarmPropType =
@@ -367,6 +414,33 @@ object FarmCourseCatalog {
                 FarmCourseId.HORSE_HIDE_SEEK -> addAll(soloCourse(horse))
                 FarmCourseId.SHEEP_BARN_SEEK -> addAll(soloCourse(sheep))
                 FarmCourseId.ROOSTER_BARN_SEEK -> addAll(soloCourse(rooster))
+                FarmCourseId.DOG_HIDE_SEEK -> addAll(soloCourse("dog"))
+                FarmCourseId.CAT_HIDE_SEEK -> addAll(soloCourse("cat"))
+                FarmCourseId.FROG_POND_SEEK -> addAll(soloCourse("frog"))
+                FarmCourseId.YARD_MIX -> {
+                    add(FarmStepSpec("yard_intro", FarmStageMode.PAIR_INTRO, "dog", "", "小院点名（狗&猫）",
+                        "听英语指小狗或小猫，不用翻译", "farm_yard_mix_zh",
+                        distractorAnimal = "cat", propType = FarmPropType.BUSH))
+                    val order = listOf("dog", "cat", "dog", "cat").shuffled(random)
+                    order.forEachIndexed { index, animal ->
+                        add(find("yard_find_$index", animal, if (animal == "dog") "cat" else "dog", FarmPropType.BUSH,
+                            demo = animal in order.take(index),
+                            flip = (index % 2 == 1) xor (animal == "cat")))
+                    }
+                    add(bye.copy(targetAnimal = "dog", distractorAnimal = "cat"))
+                }
+                FarmCourseId.POND_MIX -> {
+                    add(FarmStepSpec("pond_intro", FarmStageMode.PAIR_INTRO, duck, "", "池塘边找朋友（鸭&蛙）",
+                        "听英语指小鸭或青蛙，不用翻译", "farm_pond_mix_zh",
+                        distractorAnimal = "frog", propType = FarmPropType.BUSH))
+                    val order = listOf(duck, "frog", duck, "frog").shuffled(random)
+                    order.forEachIndexed { index, animal ->
+                        add(find("pond_find_$index", animal, if (animal == duck) "frog" else duck, FarmPropType.BUSH,
+                            demo = animal in order.take(index),
+                            flip = (index % 2 == 1) xor (animal == "frog")))
+                    }
+                    add(bye.copy(targetAnimal = duck, distractorAnimal = "frog"))
+                }
 
                 FarmCourseId.LISTEN_MIX -> {
                     val pair = listOf(duck, pig)
@@ -381,7 +455,6 @@ object FarmCourseCatalog {
                     add(bye)
                 }
                 FarmCourseId.MEADOW_MIX -> {
-                    val pair = listOf(cow, horse)
                     add(FarmStepSpec("meadow_intro", FarmStageMode.PAIR_INTRO, cow, "", "草地大点名（牛&马）",
                         "听英语指奶牛或小马，不用翻译", "farm_meadow_mix_zh",
                         distractorAnimal = horse, propType = FarmPropType.BUSH))
@@ -394,7 +467,6 @@ object FarmCourseCatalog {
                     add(bye.copy(targetAnimal = cow, distractorAnimal = horse))
                 }
                 FarmCourseId.BARN_MIX -> {
-                    val pair = listOf(sheep, rooster)
                     add(FarmStepSpec("barn_intro", FarmStageMode.PAIR_INTRO, sheep, "", "谷仓听声找（羊&鸡）",
                         "红谷仓里躲着谁？听完口令再指", "farm_barn_mix_zh",
                         distractorAnimal = rooster, propType = FarmPropType.BARN))
@@ -408,12 +480,12 @@ object FarmCourseCatalog {
                 }
                 FarmCourseId.PARADE -> {
                     val pair = listOf(duck, pig)
-                    add(FarmStepSpec("start", FarmStageMode.PAIR_INTRO, duck, "", "农场巡游（鸭&猪）",
+                    if (!isReplay) add(FarmStepSpec("start", FarmStageMode.PAIR_INTRO, duck, "", "农场巡游（鸭&猪）",
                         "手机放稳，腾出双手", "farm_parade_zh"))
-                    pair.forEach { add(move(it, true)) }
+                    if (!isReplay) pair.forEach { add(move(it, true)) }
                     add(FarmStepSpec("listen", FarmStageMode.PAIR_INTRO, duck, "", "轮到宝宝带队",
                         "只听声音，先让宝宝自己动", "farm_listen_zh"))
-                    pair.shuffled(random).forEach { add(move(it, false)) }
+                    pair.shuffled(random).forEach { add(move(it, false).copy(isSameSessionAfterDemo = !isReplay)) }
                     add(bye)
                 }
                 FarmCourseId.PARTY_PARADE -> {
@@ -421,11 +493,13 @@ object FarmCourseCatalog {
                     add(FarmStepSpec("party_start", FarmStageMode.PAIR_INTRO, cow, "", "大朋友巡游",
                         "手机放稳，一起学四位新朋友", "farm_party_parade_zh",
                         distractorAnimal = horse, propType = FarmPropType.BARN))
-                    quartet.forEach { add(move(it, true)) }
+                    if (!isReplay) quartet.forEach { add(move(it, true)) }
                     add(FarmStepSpec("party_listen", FarmStageMode.PAIR_INTRO, sheep, "", "只听英语动起来",
                         "大人先等一等，看看宝宝记得几个", "farm_listen_zh",
                         distractorAnimal = rooster, propType = FarmPropType.BARN))
-                    quartet.shuffled(random).take(2).forEach { add(move(it, false)) }
+                    quartet.shuffled(random).take(if (isReplay) 4 else 2).forEach {
+                        add(move(it, false).copy(isSameSessionAfterDemo = !isReplay))
+                    }
                     add(bye.copy(targetAnimal = horse, distractorAnimal = sheep))
                 }
                 FarmCourseId.BIG_FRIENDS_QUIZ -> {
@@ -433,22 +507,26 @@ object FarmCourseCatalog {
                         "草丛和红谷仓都有好朋友，听完再指", "farm_big_quiz_zh",
                         distractorAnimal = rooster, propType = FarmPropType.BARN))
                     val rounds = listOf(
-                        Triple(duck, cow, FarmPropType.BUSH),
+                        Triple(duck, "frog", FarmPropType.BUSH),
                         Triple(pig, sheep, FarmPropType.BARN),
                         Triple(cow, pig, FarmPropType.BUSH),
                         Triple(horse, rooster, FarmPropType.BARN),
                         Triple(sheep, duck, FarmPropType.BARN),
-                        Triple(rooster, horse, FarmPropType.BUSH)
+                        Triple("dog", "cat", FarmPropType.BUSH),
+                        Triple("cat", cow, FarmPropType.BUSH),
+                        Triple("frog", "dog", FarmPropType.BUSH),
+                        Triple(rooster, horse, FarmPropType.BARN)
                     ).shuffled(random)
+                    val sides = List(rounds.size) { it % 2 == 1 }.shuffled(random)
                     rounds.forEachIndexed { index, (target, other, prop) ->
                         add(find("big_find_$index", target, other, prop,
-                            demo = false, flip = index % 2 == 1))
+                            demo = false, flip = sides[index]))
                     }
                     add(bye.copy(targetAnimal = cow, distractorAnimal = duck, propType = FarmPropType.BARN))
                 }
                 FarmCourseId.MEMORY -> {
                     val pair = listOf(duck, pig)
-                    pair.shuffled(random).forEachIndexed { n, a ->
+                    List(2) { pair.random(random) }.forEachIndexed { n, a ->
                         val flip = (n == 1) xor (a == pig)
                         add(FarmStepSpec("peek_$n", FarmStageMode.MEMORY_PEEK, a, "cognition:location",
                             "记住两位朋友的位置", "先看一看，等朋友们藏好",
@@ -481,10 +559,10 @@ object FarmCourseCatalog {
                         mode = FarmStageMode.TEACHER_BOARD,
                         targetAnimal = duck,
                         targetId = "",
-                        displayTitle = "这回听宝宝的（全 6 位）",
+                        displayTitle = "这回听宝宝的（全 9 位）",
                         caregiverHint = "宝宝点哪只，大人就学哪只动作",
-                        voiceId = "farm_teacher_six_zh",
-                        boardAnimals = listOf(duck, pig, cow, horse, sheep, rooster)
+                        voiceId = "farm_teacher_all_zh",
+                        boardAnimals = listOf(duck, pig, cow, horse, sheep, rooster, "dog", "cat", "frog")
                     )
                 )
             }

@@ -1,13 +1,14 @@
 package com.example.myapp.media.utils
 
 import android.content.Context
-import android.content.res.AssetManager
 import android.util.Log
+import com.example.myapp.content.MediaAssetResolver
 import com.example.myapp.model.MediaResource
 import java.io.IOException
 
 class AssetsMediaScanner(private val context: Context) {
     private val tag = "AssetsMediaScanner"
+    private val resolver = MediaAssetResolver.getInstance(context)
 
     private val stages = listOf("萌芽期", "联动期", "爆发期", "表达期")
     private val audioExtensions = listOf("mp3", "wav", "aac", "m4a")
@@ -17,26 +18,24 @@ class AssetsMediaScanner(private val context: Context) {
 
     fun scan(): List<MediaResource> {
         val resources = mutableListOf<MediaResource>()
-        val assetManager = context.assets
 
         stages.forEach { stage ->
-            scanAssetsDirectory(assetManager, "audio/$stage", MediaResource.Type.AUDIO, stage, resources)
-            scanAssetsDirectory(assetManager, "video/$stage", MediaResource.Type.VIDEO, stage, resources)
+            scanMergedDirectory("audio/$stage", MediaResource.Type.AUDIO, stage, resources)
+            scanMergedDirectory("video/$stage", MediaResource.Type.VIDEO, stage, resources)
         }
 
         return resources
     }
 
-    private fun scanAssetsDirectory(
-        assetManager: AssetManager,
+    private fun scanMergedDirectory(
         assetPath: String,
         type: MediaResource.Type,
         stage: String,
         resources: MutableList<MediaResource>
     ) {
         try {
-            val files = assetManager.list(assetPath)
-            if (files.isNullOrEmpty()) {
+            val files = resolver.listMergedFileNames(assetPath)
+            if (files.isEmpty()) {
                 return
             }
 
@@ -91,7 +90,7 @@ class AssetsMediaScanner(private val context: Context) {
     }
 
     private fun findAssetSidecarUri(
-        siblingFiles: Array<String>,
+        siblingFiles: List<String>,
         assetDir: String,
         baseName: String,
         extensions: List<String>

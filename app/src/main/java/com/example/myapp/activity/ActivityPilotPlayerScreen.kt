@@ -67,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapp.content.MediaAssetResolver
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -303,7 +304,8 @@ fun ActivityPilotPlayerScreen(
         cueTapPlayer.pause()
 
         val defaultVideoOn = currentStep?.stepType == ActivityStepType.SONG_PLAY &&
-            !currentStep.videoAssetPath.isNullOrBlank()
+            !currentStep.videoAssetPath.isNullOrBlank() &&
+            MediaAssetResolver.getInstance(context).existsAnywhere(currentStep.videoAssetPath)
         showVideoDemo = defaultVideoOn
         if (!defaultVideoOn) {
             videoPlayer.pause()
@@ -378,21 +380,27 @@ fun ActivityPilotPlayerScreen(
         }
 
         if (showVideoDemo && !step.videoAssetPath.isNullOrBlank()) {
-            player.pause()
-            val itemBuilder = MediaItem.Builder().setUri("asset:///${step.videoAssetPath}")
-            if (step.videoStartMs > 0L || step.videoEndMs != null) {
-                val clip = MediaItem.ClippingConfiguration.Builder().setStartPositionMs(step.videoStartMs)
-                if (step.videoEndMs != null) clip.setEndPositionMs(step.videoEndMs)
-                itemBuilder.setClippingConfiguration(clip.build())
+            val resolver = MediaAssetResolver.getInstance(context)
+            if (resolver.existsAnywhere(step.videoAssetPath)) {
+                player.pause()
+                val itemBuilder = MediaItem.Builder().setUri(resolver.resolvePlayableUri("asset:///${step.videoAssetPath}"))
+                if (step.videoStartMs > 0L || step.videoEndMs != null) {
+                    val clip = MediaItem.ClippingConfiguration.Builder().setStartPositionMs(step.videoStartMs)
+                    if (step.videoEndMs != null) clip.setEndPositionMs(step.videoEndMs)
+                    itemBuilder.setClippingConfiguration(clip.build())
+                }
+                currentStepStartWallMs = System.currentTimeMillis()
+                runCatching {
+                    videoPlayer.stop()
+                    videoPlayer.setMediaItem(itemBuilder.build())
+                    videoPlayer.prepare()
+                    videoPlayer.playWhenReady = true
+                }
+                return@LaunchedEffect
+            } else {
+                showVideoDemo = false
+                feedbackBanner = "示范视频未下载，可在「家长中心 → 音视频资源包管理」按需下载"
             }
-            currentStepStartWallMs = System.currentTimeMillis()
-            runCatching {
-                videoPlayer.stop()
-                videoPlayer.setMediaItem(itemBuilder.build())
-                videoPlayer.prepare()
-                videoPlayer.playWhenReady = true
-            }
-            return@LaunchedEffect
         }
 
         videoPlayer.pause()
@@ -402,11 +410,16 @@ fun ActivityPilotPlayerScreen(
             !step.mediaAssetPath.isNullOrBlank() -> step.mediaAssetPath
             else -> null
         }
+        val resolver = MediaAssetResolver.getInstance(context)
         if (assetPath.isNullOrBlank()) {
             runner.onMediaError(state.activeStepToken, "缺少语音素材（${step.voiceId ?: step.stepId}）")
             return@LaunchedEffect
         }
-        val itemBuilder = MediaItem.Builder().setUri("asset:///$assetPath")
+        if (!resolver.existsAnywhere(assetPath)) {
+            runner.onMediaError(state.activeStepToken, "音视频资源尚未下载，请前往「家长中心 → 音视频资源包管理」下载")
+            return@LaunchedEffect
+        }
+        val itemBuilder = MediaItem.Builder().setUri(resolver.resolvePlayableUri("asset:///$assetPath"))
         if (step.mediaStartMs > 0L || step.mediaEndMs != null) {
             val clip = MediaItem.ClippingConfiguration.Builder().setStartPositionMs(step.mediaStartMs)
             if (step.mediaEndMs != null) clip.setEndPositionMs(step.mediaEndMs)
@@ -459,7 +472,7 @@ fun ActivityPilotPlayerScreen(
             ?: return
         runCatching {
             cueTapPlayer.stop()
-            cueTapPlayer.setMediaItem(MediaItem.fromUri("asset:///$path"))
+            cueTapPlayer.setMediaItem(MediaItem.fromUri(MediaAssetResolver.getInstance(context).resolvePlayableUri("asset:///$path")))
             cueTapPlayer.prepare()
             cueTapPlayer.playWhenReady = true
         }
@@ -467,6 +480,7 @@ fun ActivityPilotPlayerScreen(
 
     fun toggleVideoDemo(step: ActivityStepSpec) {
         val videoPath = step.videoAssetPath ?: return
+        val resolver = MediaAssetResolver.getInstance(context)
         if (showVideoDemo) {
             videoPlayer.pause()
             showVideoDemo = false
@@ -474,11 +488,15 @@ fun ActivityPilotPlayerScreen(
                 runner.resume()
             }
         } else {
+            if (!resolver.existsAnywhere(videoPath)) {
+                feedbackBanner = "示范视频未下载，可在「家长中心 → 音视频资源包管理」按需下载"
+                return
+            }
             player.pause()
             if (step.stepType != ActivityStepType.SONG_PLAY && state.phase != ActivityRunnerPhase.PAUSED) {
                 runner.pause(PauseReason.USER_PAUSE)
             }
-            val itemBuilder = MediaItem.Builder().setUri("asset:///$videoPath")
+            val itemBuilder = MediaItem.Builder().setUri(resolver.resolvePlayableUri("asset:///$videoPath"))
             if (step.videoStartMs > 0L || step.videoEndMs != null) {
                 val clip = MediaItem.ClippingConfiguration.Builder().setStartPositionMs(step.videoStartMs)
                 if (step.videoEndMs != null) clip.setEndPositionMs(step.videoEndMs)

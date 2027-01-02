@@ -4,6 +4,7 @@ import com.example.myapp.utils.UserPreferences
 import com.example.myapp.farm.FarmJournal
 import com.example.myapp.farm.FarmVisit
 import com.example.myapp.farm.FarmOutcome
+import com.example.myapp.pearl.PearlCompanionState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,7 +30,8 @@ data class ChildProfile(
     val totalStars: Int = 0,
     val completedDatesIso: Set<String> = emptySet(),
     val unlockedStickers: Set<String> = emptySet(),
-    val farmJournal: FarmJournal = FarmJournal()
+    val farmJournal: FarmJournal = FarmJournal(),
+    val pearlCompanion: PearlCompanionState = PearlCompanionState()
 ) {
     val recommendedStageId: String
         get() = when {
@@ -206,6 +208,30 @@ class ChildProfileStore(
         return ok
     }
 
+    fun markFarmGuideSeen(guideId: String): Boolean {
+        val ok = preferences.editFarmJournal { it.copy(seenGuides = it.seenGuides + guideId) }
+        if (ok) refresh()
+        return ok
+    }
+
+    fun upgradePearlLevel(): Boolean {
+        val ok = preferences.editPearlCompanion { it.upgradeLevel(preferences.totalStars) }
+        if (ok) refresh()
+        return ok
+    }
+
+    fun buyPearlItem(itemId: String): Boolean {
+        val ok = preferences.editPearlCompanion { it.buyItem(itemId, preferences.totalStars) }
+        if (ok) refresh()
+        return ok
+    }
+
+    fun equipPearlItem(itemId: String): Boolean {
+        val ok = preferences.editPearlCompanion { it.equipItem(itemId) }
+        if (ok) refresh()
+        return ok
+    }
+
     fun resetProgress() {
         preferences.consecutiveDays = 0
         preferences.totalStars = 0
@@ -232,7 +258,8 @@ class ChildProfileStore(
             totalStars = preferences.totalStars,
             completedDatesIso = preferences.completedStudyDatesIso,
             unlockedStickers = preferences.unlockedStickers,
-            farmJournal = preferences.farmJournal
+            farmJournal = preferences.farmJournal,
+            pearlCompanion = preferences.pearlCompanion
         )
     }
 

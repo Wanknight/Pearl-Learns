@@ -68,13 +68,22 @@ object MediaCatalogNormalizer {
         }
 
         if (context == null) return 0
+        val resolver = com.example.myapp.content.MediaAssetResolver.getInstance(context)
         val retriever = MediaMetadataRetriever()
         return try {
-            context.assets.openFd(assetRelativePath).use { afd ->
-                retriever.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            val localFile = resolver.resolveLocalFileOrNull(assetRelativePath)
+            if (localFile != null) {
+                retriever.setDataSource(localFile.absolutePath)
                 val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                     ?.toLongOrNull() ?: 0L
                 if (durationMs > 0L) ((durationMs + 500L) / 1000L).toInt().coerceAtLeast(1) else 0
+            } else {
+                resolver.openAssetFdOrNull(assetRelativePath)?.use { afd ->
+                    retriever.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                    val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull() ?: 0L
+                    if (durationMs > 0L) ((durationMs + 500L) / 1000L).toInt().coerceAtLeast(1) else 0
+                } ?: 0
             }
         } catch (_: Exception) {
             0

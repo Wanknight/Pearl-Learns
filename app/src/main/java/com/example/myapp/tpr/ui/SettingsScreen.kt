@@ -80,6 +80,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.example.myapp.content.ContentPackManager
+import com.example.myapp.content.ui.ContentPackDialog
 import com.example.myapp.feedback.FeedbackCategory
 import com.example.myapp.feedback.FeedbackManager
 import com.example.myapp.feedback.FeedbackSubmitResult
@@ -104,6 +106,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     profileStore: ChildProfileStore,
     otaUpdateManager: OtaUpdateManager? = null,
+    contentPackManager: ContentPackManager? = null,
     feedbackManager: FeedbackManager? = null,
     userPreferences: UserPreferences? = null,
     onBack: () -> Unit,
@@ -111,7 +114,8 @@ fun SettingsScreen(
     onLearningGoals: () -> Unit = {},
     onLearningReport: () -> Unit = {},
     onParentAdvisor: () -> Unit = {},
-    onImportCoursePackage: () -> Unit = {}
+    onImportCoursePackage: () -> Unit = {},
+    onContentResourcesChanged: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -129,6 +133,8 @@ fun SettingsScreen(
     var showClearConfirmDialog by remember { mutableStateOf(false) }
     var showProfileEditDialog by remember { mutableStateOf(false) }
     var showOtaDialog by remember { mutableStateOf(false) }
+    var showContentPackDialog by remember { mutableStateOf(false) }
+    var contentPackInitialUrl by remember { mutableStateOf("") }
     var showFeedbackDialog by remember { mutableStateOf(false) }
 
     // 从系统通知/闹钟设置页返回时自动刷新权限状态
@@ -381,11 +387,28 @@ fun SettingsScreen(
                 )
             }
 
+            if (contentPackManager != null) {
+                val modeLabel = if (BuildConfig.SLIM_MEDIA_BUILD) "瘦身版" else "内置完整版"
+                val cachedCount = remember(showContentPackDialog) { contentPackManager.getInstalledHeavyFileCount() }
+                val cachedMb = remember(showContentPackDialog) {
+                    String.format("%.1f MB", contentPackManager.getLocalStorageUsageBytes() / (1024.0 * 1024.0))
+                }
+                SettingsClickableItem(
+                    icon = Icons.Default.FolderZip,
+                    title = "音视频资源包管理（按需增量）",
+                    description = "$modeLabel · 持久缓存 $cachedCount 个（$cachedMb）· 升级本体不重下资源",
+                    onClick = {
+                        contentPackInitialUrl = userPreferences?.mediaManifestUrl.orEmpty()
+                        showContentPackDialog = true
+                    }
+                )
+            }
+
             if (otaUpdateManager != null) {
                 SettingsClickableItem(
                     icon = Icons.Default.SystemUpdate,
                     title = "检查版本更新（GitHub Releases）",
-                    description = "当前版本 v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · 支持一键内更新",
+                    description = "当前版本 v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · 支持本体/资源分离更新",
                     onClick = { showOtaDialog = true }
                 )
             }
@@ -708,8 +731,9 @@ fun SettingsScreen(
                         is OtaCheckResult.UpdateAvailable -> {
                             val m: OtaReleaseManifest = res.manifest
                             val sizeMb = if (m.fileSizeBytes > 0L) String.format("%.1f MB", m.fileSizeBytes / (1024.0 * 1024.0)) else "未知大小"
+                            val pkgTag = if (m.isSlimApk) "瘦身本体包 · 不含大视频" else "完整包"
                             Text(
-                                text = "🎉 发现新版本：v${m.versionName} (Build ${m.versionCode}) · $sizeMb",
+                                text = "🎉 发现新版本：v${m.versionName} (Build ${m.versionCode}) · $sizeMb（$pkgTag）",
                                 fontFamily = PearlDisplayFont,
                                 color = PictureBookUiConstants.ACCENT_TEXT_COLOR
                             )
@@ -721,9 +745,30 @@ fun SettingsScreen(
                                     color = PictureBookUiConstants.TEXT_COLOR_SECONDARY
                                 )
                             }
+                            if (m.isSlimApk && contentPackManager?.hasUnmigratedBundledHeavyMedia() == true) {
+                                Text(
+                                    text = "💡 当前安装的是旧完整版。建议先点「迁移本地资源」将内置音视频免流量保存至持久存储，再装瘦身包，全程 0 流量重下！",
+                                    fontFamily = PearlBodyFont,
+                                    fontSize = 12.sp,
+                                    color = PictureBookUiConstants.ACCENT_TEXT_COLOR
+                                )
+                                TextButton(
+                                    onClick = {
+                                        showOtaDialog = false
+                                        contentPackInitialUrl = m.mediaManifestUrl
+                                        showContentPackDialog = true
+                                    }
+                                ) {
+                                    Text("去迁移本地资源（免流量）", fontFamily = PearlDisplayFont, color = PictureBookUiConstants.ACCENT_TEXT_COLOR)
+                                }
+                            }
                             if (!res.isOnWifi) {
                                 Text(
-                                    text = "⚠️ 当前未连接 Wi-Fi，安装包较大建议切至 Wi-Fi 后下载",
+                                    text = if (m.isSlimApk) {
+                                        "⚠️ 当前未连接 Wi-Fi（瘦身包较小，约 $sizeMb）"
+                                    } else {
+                                        "⚠️ 当前未连接 Wi-Fi，安装包较大建议切至 Wi-Fi 后下载"
+                                    },
                                     fontFamily = PearlBodyFont,
                                     fontSize = 12.sp,
                                     color = PictureBookUiConstants.ERROR_TEXT_COLOR
@@ -819,6 +864,16 @@ fun SettingsScreen(
                     Text("关闭", fontFamily = PearlBodyFont, color = PictureBookUiConstants.TEXT_COLOR_SECONDARY)
                 }
             }
+        )
+    }
+
+    if (showContentPackDialog && contentPackManager != null) {
+        ContentPackDialog(
+            contentPackManager = contentPackManager,
+            userPreferences = userPreferences,
+            initialManifestUrl = contentPackInitialUrl,
+            onDismiss = { showContentPackDialog = false },
+            onResourcesChanged = onContentResourcesChanged
         )
     }
 
