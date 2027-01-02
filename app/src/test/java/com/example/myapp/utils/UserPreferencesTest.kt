@@ -1,6 +1,8 @@
 package com.example.myapp.utils
 
 import android.content.SharedPreferences
+import com.example.myapp.farm.*
+import com.example.myapp.profile.ChildProfileStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,6 +17,50 @@ class UserPreferencesTest {
     fun setup() {
         fakePrefs = InMemorySharedPreferences()
         userPreferences = UserPreferences(fakePrefs)
+    }
+
+    @Test
+    fun failedFarmCommit_rollsBackInMemoryAndRetryMarksOnlyOneVisit() {
+        val store = ChildProfileStore(userPreferences)
+        val visit = FarmVisit("visit", "session", FarmCourseId.PIG_HIDE_SEEK, "2026-12-25", true, 25, emptyList())
+        fakePrefs.failNextCommit = true
+        assertFalse(store.recordFarmVisit(visit))
+        assertTrue(userPreferences.farmJournal.visits.isEmpty())
+        assertEquals(0, userPreferences.totalStars)
+        repeat(2) { assertTrue(store.recordFarmVisit(visit)) }
+        assertEquals(1, userPreferences.farmJournal.visits.size)
+        assertEquals(2, userPreferences.totalStars)
+        assertTrue(store.recordFarmVisit(visit.copy(id = "board", course = FarmCourseId.TEACHER_BOARD)))
+        assertEquals(2, userPreferences.totalStars)
+        assertEquals(0, userPreferences.farmJournal.visits.first().stars)
+        assertEquals(setOf("farm_teacher", "sticker_pilot_016_pig"), userPreferences.unlockedStickers)
+        assertTrue(store.recordFarmVisit(visit.copy(id = "next", session = "next")))
+        assertEquals(4, userPreferences.totalStars)
+        store.resetProgress()
+        assertTrue(store.profile.value.farmJournal.visits.isEmpty())
+        assertTrue(userPreferences.unlockedStickers.isEmpty())
+    }
+
+    @Test
+    fun farmNotesSurviveCaregiverChange_withoutChangingRewardsOrMixingTasks() {
+        val store = ChildProfileStore(userPreferences)
+        val step = FarmTrial("give", "cognition:one_to_one", FarmStageMode.TABLE_GIVE, false, "小鸭")
+        val visit = FarmVisit("first", "trip", FarmCourseId.TABLE_PLAY, "2026-12-24", false, 12, listOf(step))
+        store.recordFarmVisit(visit)
+        assertTrue(userPreferences.completedStudyDatesIso.isEmpty())
+        assertTrue(userPreferences.unlockedStickers.isEmpty())
+        assertEquals(0, userPreferences.totalStars)
+        store.recordFarmVisit(visit.copy(id = "two", completed = true))
+        store.observeFarm("two", "give", FarmOutcome.INDEPENDENT)
+        val next = ChildProfileStore(userPreferences)
+        assertEquals(1 to 1, next.profile.value.farmJournal.evidence(step.targetId, step.task))
+        assertEquals(0 to 0, next.profile.value.farmJournal.evidence(step.targetId, FarmStageMode.BOWL_SHARE))
+        next.observeFarm("two", "give", FarmOutcome.PROMPTED)
+        assertEquals(0 to 1, next.profile.value.farmJournal.evidence(step.targetId, step.task))
+        next.observeFarm("two", "give", null)
+        assertEquals(0 to 0, next.profile.value.farmJournal.evidence(step.targetId, step.task))
+        assertEquals(2, userPreferences.totalStars)
+        assertEquals(setOf("2026-12-24"), userPreferences.completedStudyDatesIso)
     }
 
     @Test
@@ -89,6 +135,7 @@ class UserPreferencesTest {
 }
 
 private class InMemorySharedPreferences : SharedPreferences {
+    var failNextCommit = false
     private val data = mutableMapOf<String, Any?>()
 
     override fun getAll(): MutableMap<String, *> = data.toMutableMap()
@@ -122,6 +169,10 @@ private class InMemorySharedPreferences : SharedPreferences {
 
         override fun commit(): Boolean {
             apply()
+            if (failNextCommit) {
+                failNextCommit = false
+                return false
+            }
             return true
         }
 

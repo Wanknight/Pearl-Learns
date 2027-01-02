@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -108,6 +109,7 @@ fun HomeScreen(
     pilotTitle: String = "Hello Hello! · 今天谁来打招呼",
     pilotPostureHint: String = "坐着或站着都能玩 · 不用准备东西",
     pilotHandoffHint: String? = null,
+    onOpenFarmBook: () -> Unit = {},
     pilotCourses: List<PilotCourseEntry> = ActivityAssetRepository.ALL_PILOT_COURSES,
     selectedPilotCourseKey: String = ActivityAssetRepository.COURSE_213,
     onSelectPilotCourse: (String) -> Unit = {},
@@ -232,6 +234,7 @@ fun HomeScreen(
                                     CraftDurationToggle(
                                         isShort = preferShortPilot,
                                         isFarmSelected = selectedPilotCourseKey == ActivityAssetRepository.COURSE_016,
+                                        onFarmBook = onOpenFarmBook,
                                         onToggle = onTogglePreferShort
                                     )
                                 }
@@ -280,6 +283,8 @@ fun HomeScreen(
                                 )
                                 CraftDurationToggle(
                                     isShort = preferShortPilot,
+                                    isFarmSelected = selectedPilotCourseKey == ActivityAssetRepository.COURSE_016,
+                                    onFarmBook = onOpenFarmBook,
                                     onToggle = onTogglePreferShort
                                 )
                             }
@@ -671,11 +676,14 @@ private fun StitchedFeltPlayButton(
 private fun CraftDurationToggle(
     isShort: Boolean,
     isFarmSelected: Boolean = false,
+    onFarmBook: () -> Unit = {},
     onToggle: (Boolean) -> Unit
 ) {
     if (isFarmSelected) {
         Box(
             modifier = Modifier
+                .bouncyClickable(onClickLabel = "打开农场玩法和图鉴", onClick = onFarmBook)
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(CraftedPalette.PaperSheetWarm.copy(alpha = 0.92f))
                 .border(1.5.dp, CraftedPalette.UmberShadow.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
@@ -683,7 +691,7 @@ private fun CraftDurationToggle(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "🎭 纸偶剧场 · 随时可停",
+                text = "选玩法 · 图鉴 · 记录  ›",
                 fontFamily = PearlDisplayFont,
                 fontSize = 13.sp,
                 color = PictureBookUiConstants.TEXT_COLOR

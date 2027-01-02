@@ -56,7 +56,6 @@ import com.example.myapp.ROUTE_WEEK_LEARNING
 import com.example.myapp.activity.ActivityAssetRepository
 import com.example.myapp.activity.ActivityPilotPlayerScreen
 import com.example.myapp.advisor.ParentAdvisorScreen
-import com.example.myapp.farm.FarmCourseId
 import com.example.myapp.farm.FarmDioramaScreen
 import com.example.myapp.core.AppContainer
 import com.example.myapp.database.WeekPlan
@@ -140,7 +139,8 @@ fun PearlAppShell(
         var parentGateTarget by remember { mutableStateOf<String?>(null) }
         var activeUseSeconds by rememberSaveable { mutableIntStateOf(0) }
         var showEyeRestDialog by rememberSaveable { mutableStateOf(false) }
-        var selectedPilotCourseKey by rememberSaveable { mutableStateOf(ActivityAssetRepository.COURSE_213) }
+        var selectedPilotCourseKey by rememberSaveable { mutableStateOf(ActivityAssetRepository.COURSE_016) }
+        var openFarmBook by rememberSaveable { mutableStateOf(false) }
         var activePilotUnitId by rememberSaveable { mutableStateOf(ActivityAssetRepository.UNIT_HELLO_A1) }
         var activePilotIsShort by rememberSaveable { mutableStateOf(container.userPreferences.preferShortActivityLesson) }
 
@@ -281,7 +281,7 @@ fun PearlAppShell(
                             }
                         },
                         pilotTitle = if (selectedPilotCourseKey == ActivityAssetRepository.COURSE_016) {
-                            "小鸭子藏在哪儿 · 快乐农场"
+                            childProfile.farmJournal.recommend().title + " · 快乐农场"
                         } else {
                             recommendedPilotSpec?.title ?: "Hello Hello! · 今天谁来打招呼"
                         },
@@ -290,7 +290,12 @@ fun PearlAppShell(
                         } else {
                             recommendedPilotSpec?.postureAndProps ?: "坐着或站着都能玩 · 不用准备东西"
                         },
-                        pilotHandoffHint = latestHandoff?.nextSuggestion,
+                        pilotHandoffHint = if (selectedPilotCourseKey == ActivityAssetRepository.COURSE_016)
+                            childProfile.farmJournal.handoff() else latestHandoff?.nextSuggestion,
+                        onOpenFarmBook = {
+                            openFarmBook = true
+                            navController.navigate(ROUTE_FARM_DIORAMA) { launchSingleTop = true }
+                        },
                         pilotCourses = ActivityAssetRepository.ALL_PILOT_COURSES,
                         selectedPilotCourseKey = selectedPilotCourseKey,
                         onSelectPilotCourse = { selectedPilotCourseKey = it },
@@ -303,6 +308,7 @@ fun PearlAppShell(
                             activePilotIsShort = useShort
                             container.userPreferences.preferShortActivityLesson = useShort
                             if (selectedPilotCourseKey == ActivityAssetRepository.COURSE_016) {
+                                openFarmBook = false
                                 navController.navigate(ROUTE_FARM_DIORAMA) {
                                     launchSingleTop = true
                                 }
@@ -318,19 +324,13 @@ fun PearlAppShell(
 
                 composable(ROUTE_FARM_DIORAMA) {
                     FarmDioramaScreen(
-                        initialCourseId = FarmCourseId.DUCK_HIDE_SEEK,
+                        initialCourseId = childProfile.farmJournal.recommend(),
+                        openBook = openFarmBook,
                         profile = childProfile,
                         profileStore = profileStore,
                         assetRepository = container.activityAssetRepository,
                         mediaPlayerService = container.mediaPlayerService,
                         isEyeRestPaused = showEyeRestDialog,
-                        onOpenFullFarmSong = {
-                            activePilotUnitId = ActivityAssetRepository.UNIT_FARM_C1
-                            activePilotIsShort = false
-                            navController.navigate(ROUTE_ACTIVITY_PILOT) {
-                                launchSingleTop = true
-                            }
-                        },
                         onBackToHome = {
                             homeViewModel.loadHomeData()
                             navController.popBackStack()

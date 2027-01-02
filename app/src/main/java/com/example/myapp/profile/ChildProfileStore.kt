@@ -1,6 +1,9 @@
 package com.example.myapp.profile
 
 import com.example.myapp.utils.UserPreferences
+import com.example.myapp.farm.FarmJournal
+import com.example.myapp.farm.FarmVisit
+import com.example.myapp.farm.FarmOutcome
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,7 +28,8 @@ data class ChildProfile(
     val consecutiveDays: Int = 0,
     val totalStars: Int = 0,
     val completedDatesIso: Set<String> = emptySet(),
-    val unlockedStickers: Set<String> = emptySet()
+    val unlockedStickers: Set<String> = emptySet(),
+    val farmJournal: FarmJournal = FarmJournal()
 ) {
     val recommendedStageId: String
         get() = when {
@@ -182,6 +186,26 @@ class ChildProfileStore(
         return ok
     }
 
+    fun recordFarmVisit(visit: FarmVisit): Boolean {
+        val saved = preferences.commitPilotRewardIdempotent(
+            "pilot_farm_${visit.session}", 2, visit.course.badgeId, visit.date, visit
+        )
+        if (saved) refresh()
+        return saved
+    }
+
+    fun observeFarm(visitId: String, stepId: String, outcome: FarmOutcome?): Boolean {
+        val ok = preferences.editFarmJournal { it.updateObservation(visitId, stepId, outcome) }
+        if (ok) refresh()
+        return ok
+    }
+
+    fun discoverFarmAnimal(id: String): Boolean {
+        val ok = preferences.editFarmJournal { it.copy(discovered = it.discovered + id) }
+        if (ok) refresh()
+        return ok
+    }
+
     fun resetProgress() {
         preferences.consecutiveDays = 0
         preferences.totalStars = 0
@@ -207,7 +231,8 @@ class ChildProfileStore(
             consecutiveDays = preferences.consecutiveDays,
             totalStars = preferences.totalStars,
             completedDatesIso = preferences.completedStudyDatesIso,
-            unlockedStickers = preferences.unlockedStickers
+            unlockedStickers = preferences.unlockedStickers,
+            farmJournal = preferences.farmJournal
         )
     }
 

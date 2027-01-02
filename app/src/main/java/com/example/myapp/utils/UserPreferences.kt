@@ -2,6 +2,9 @@ package com.example.myapp.utils
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.myapp.farm.FarmJournal
+import com.example.myapp.farm.FarmVisit
+import com.example.myapp.farm.FarmCourseId
 
 class UserPreferences internal constructor(private val prefs: SharedPreferences) {
     constructor(context: Context) : this(
@@ -66,6 +69,8 @@ class UserPreferences internal constructor(private val prefs: SharedPreferences)
         prefs.edit()
             .remove(KEY_COMPLETED_STUDY_DATES)
             .remove(KEY_UNLOCKED_STICKERS)
+            .remove(KEY_FARM_JOURNAL)
+            .remove(KEY_APPLIED_PILOT_REWARD_KEYS)
             .apply()
     }
 
@@ -156,14 +161,33 @@ class UserPreferences internal constructor(private val prefs: SharedPreferences)
      * 原子同步提交陪玩奖励（单一 commit() 确认落盘，含 rewardKey 幂等去重，防止重放双倍加星）。
      * 返回 true 表示本次写入已确认落盘或已应用过该 rewardKey；false 表示磁盘写入失败。
      */
+    @Synchronized
     fun commitPilotRewardIdempotent(
         rewardKey: String,
         starsAwarded: Int,
         stickerId: String?,
-        studyDateIso: String
+        studyDateIso: String,
+        farmVisit: FarmVisit? = null
     ): Boolean {
         val applied = (prefs.getStringSet(KEY_APPLIED_PILOT_REWARD_KEYS, emptySet()) ?: emptySet()).toMutableSet()
-        if (rewardKey in applied) {
+        val awarded = rewardKey !in applied
+        val editor = prefs.edit()
+        if (farmVisit != null) {
+            val journal = farmJournal
+            if (journal.visits.any { it.id == farmVisit.id }) return true
+            val visit = farmVisit.copy(stars = if (awarded && farmVisit.completed) starsAwarded else 0)
+            val met = when (visit.course) {
+                FarmCourseId.DUCK_HIDE_SEEK -> setOf("duck")
+                FarmCourseId.PIG_HIDE_SEEK -> setOf("pig")
+                else -> emptySet()
+            }
+            val changed = journal.copy(
+                visits = (listOf(visit) + journal.visits).take(100),
+                discovered = if (visit.completed) journal.discovered + met else journal.discovered
+            )
+            editor.putString(KEY_FARM_JOURNAL, changed.encode())
+            if (!visit.completed) return commitWithRollback(editor)
+        } else if (!awarded) {
             return true
         }
         applied.add(rewardKey)
@@ -171,17 +195,42 @@ class UserPreferences internal constructor(private val prefs: SharedPreferences)
         if (studyDateIso.isNotBlank()) dates.add(studyDateIso)
         val stickers = unlockedStickers.toMutableSet()
         if (!stickerId.isNullOrBlank()) stickers.add(stickerId)
-        val nextStars = totalStars + starsAwarded.coerceAtLeast(1)
+        val nextStars = totalStars + if (awarded) starsAwarded.coerceAtLeast(1) else 0
         val nextConsecutive = computeNextConsecutiveDays()
         val todayZeroMs = currentDayZeroMillis()
-        return prefs.edit()
+        return commitWithRollback(editor
             .putStringSet(KEY_APPLIED_PILOT_REWARD_KEYS, applied)
             .putInt(KEY_TOTAL_STARS, nextStars)
             .putStringSet(KEY_COMPLETED_STUDY_DATES, dates)
             .putStringSet(KEY_UNLOCKED_STICKERS, stickers)
             .putInt(KEY_CONSECUTIVE_DAYS, nextConsecutive)
-            .putLong(KEY_LAST_STUDY_DATE, todayZeroMs)
-            .commit()
+            .putLong(KEY_LAST_STUDY_DATE, todayZeroMs))
+    }
+
+    val farmJournal: FarmJournal
+        get() = FarmJournal.decode(prefs.getString(KEY_FARM_JOURNAL, null))
+
+    @Synchronized
+    fun editFarmJournal(edit: (FarmJournal) -> FarmJournal): Boolean {
+        val old = farmJournal
+        val next = edit(old)
+        return old == next || commitWithRollback(prefs.edit().putString(KEY_FARM_JOURNAL, next.encode()))
+    }
+
+    // SharedPreferences mutates its process cache even on a failed disk write.
+    // Restore that cache so a retry cannot mistake an uncommitted id for a receipt.
+    private fun commitWithRollback(editor: SharedPreferences.Editor): Boolean {
+        val rollback = prefs.edit()
+            .putString(KEY_FARM_JOURNAL, prefs.getString(KEY_FARM_JOURNAL, null))
+            .putStringSet(KEY_APPLIED_PILOT_REWARD_KEYS, prefs.getStringSet(KEY_APPLIED_PILOT_REWARD_KEYS, emptySet()))
+            .putInt(KEY_TOTAL_STARS, totalStars)
+            .putStringSet(KEY_COMPLETED_STUDY_DATES, completedStudyDatesIso)
+            .putStringSet(KEY_UNLOCKED_STICKERS, unlockedStickers)
+            .putInt(KEY_CONSECUTIVE_DAYS, consecutiveDays)
+            .putLong(KEY_LAST_STUDY_DATE, lastStudyDate)
+        if (editor.commit()) return true
+        rollback.commit()
+        return false
     }
 
     private fun currentDayZeroMillis(): Long = java.util.Calendar.getInstance().apply {
@@ -207,6 +256,7 @@ class UserPreferences internal constructor(private val prefs: SharedPreferences)
     companion object {
         private const val PREFS_NAME = "user_preferences"
         private const val KEY_APPLIED_PILOT_REWARD_KEYS = "applied_pilot_reward_keys"
+        private const val KEY_FARM_JOURNAL = "farm_journal_v1"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         private const val KEY_FONT_SIZE_SCALE = "font_size_scale"
         private const val KEY_DARK_MODE = "dark_mode"

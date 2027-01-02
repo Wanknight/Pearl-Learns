@@ -82,7 +82,7 @@ class ActivityAssetRepository(context: Context) {
         val ALL_PILOT_COURSES = listOf(
             PilotCourseEntry(COURSE_213, "👏", "拍手歌", UNIT_HELLO_A1, UNIT_HELLO_A2),
             PilotCourseEntry(COURSE_023, "👆", "小手指", UNIT_FINGER_B1, null),
-            PilotCourseEntry(COURSE_016, "🐷", "农场歌", UNIT_FARM_C1, null)
+            PilotCourseEntry(COURSE_016, "🐷", "农场", UNIT_FARM_C1, null)
         )
 
         private val LESSON_ASSET_MAP = mapOf(

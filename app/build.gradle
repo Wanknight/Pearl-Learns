@@ -22,8 +22,8 @@ android {
         // - ZZ (00-99)：功能优化与 Bug 修复递增
         // - Y：新增功能模块递增（ZZ 归零为 00）
         // - X：大版本架构/阶段迭代递增（Y.ZZ 归零为 0.00）
-        versionCode 9
-        versionName "1.5.00"
+        versionCode 10
+        versionName "1.6.00"
 
         def localPropsFile = rootProject.file("local.properties")
         def localProps = new Properties()
@@ -54,6 +54,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Optional side-by-side install for family testing. Never replace the signed app.
+            if (project.hasProperty("farmPreview")) {
+                applicationIdSuffix ".farmpreview"
+                versionNameSuffix "-farm"
+            }
+        }
         release {
             if (signingConfigs.findByName("release") != null) {
                 signingConfig signingConfigs.release
